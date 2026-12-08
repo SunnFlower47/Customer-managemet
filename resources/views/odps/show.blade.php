@@ -66,7 +66,7 @@
                         <dt class="text-xs font-semibold text-blue-700 uppercase tracking-wide mb-1">Port Terpakai</dt>
                         <dd class="text-lg font-bold text-blue-900">{{ $odp->port_terpakai }}/{{ $odp->kapasitas }} Port</dd>
                         @php
-                            $activePelanggans = $odp->pelanggans->where('status', 'aktif')->count();
+                            $activePelanggans = $odp->pelanggans->whereIn('status', ['aktif', 'bayar double'])->count();
                             $childOdpsCount = $odp->childOdps->count();
                         @endphp
                         <p class="text-xs text-blue-600 mt-1">
@@ -177,35 +177,73 @@
             </div>
             @endif
 
-            @if($odp->childOdps->count() > 0)
             <div class="app-card mt-6">
-                <div class="flex items-center justify-between mb-3">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
                     <div>
                         <p class="text-xs uppercase tracking-wide text-purple-500 font-semibold">ODP Child Terhubung</p>
                         <h2 class="text-base font-semibold text-gray-900">Daftar ODP yang terhubung ke ODP ini</h2>
                     </div>
-                    <span class="inline-flex items-center px-3 py-1 rounded-full text-[11px] font-semibold bg-purple-50 text-purple-700 border border-purple-100">
-                        {{ $odp->childOdps->count() }} ODP
-                    </span>
+                    <div class="flex items-center gap-2">
+                        <span class="inline-flex items-center px-3 py-1 rounded-full text-[11px] font-semibold bg-purple-50 text-purple-700 border border-purple-100">
+                            {{ $odp->childOdps->count() }} ODP
+                        </span>
+                        @can('manage-odp')
+                        <button type="button"
+                                onclick="var p=document.getElementById('odp-child-picker'); p.classList.toggle('hidden'); if(!p.classList.contains('hidden')) p.querySelector('[data-picker-search]')?.focus();"
+                                class="inline-flex items-center px-3 py-1.5 text-xs font-semibold bg-purple-600 text-white rounded-xl hover:bg-purple-700 transition shadow-sm">
+                            <i class="fas fa-plus mr-1"></i>Hubungkan ODP
+                        </button>
+                        @endcan
+                    </div>
                 </div>
+
+                @can('manage-odp')
+                    @include('partials.odp-multi-picker', [
+                        'pickerId' => 'odp-child-picker',
+                        'action' => route('odps.attach-children', $odp),
+                        'inputName' => 'child_odp_ids[]',
+                        'title' => 'Hubungkan ODP Child ke ' . $odp->kode_odp,
+                        'subtitle' => 'Cari dan pilih ODP yang akan diteruskan dari ODP ini.',
+                        'odps' => $availableChildOdps,
+                        'accent' => 'purple',
+                    ])
+                @endcan
+
+                @if($odp->childOdps->isEmpty())
+                    <p class="text-xs text-gray-500 py-3 text-center">Belum ada ODP child yang terhubung.</p>
+                @else
                 <div class="space-y-2">
                     @foreach($odp->childOdps as $childOdp)
                     <div class="flex items-center justify-between p-3 bg-gray-50 border border-gray-100 rounded-xl hover:bg-gray-100 transition">
-                        <div class="flex-1">
+                        <div class="flex-1 min-w-0">
                             <p class="text-sm font-semibold text-gray-900">{{ $childOdp->kode_odp }}</p>
-                            <p class="text-xs text-gray-600">{{ $childOdp->nama }}</p>
+                            <p class="text-xs text-gray-600 truncate">{{ $childOdp->nama }}</p>
                             <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold mt-1 {{ $childOdp->status === 'aktif' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800' }}">
                                 {{ ucfirst($childOdp->status) }}
                             </span>
                         </div>
-                        <a href="{{ route('odps.show', $childOdp) }}" class="ml-3 inline-flex items-center justify-center px-3 py-1.5 text-xs font-semibold bg-purple-50 text-purple-700 rounded-lg hover:bg-purple-100 transition">
-                            <i class="fas fa-eye"></i>
-                        </a>
+                        <div class="flex items-center gap-1.5 ml-3">
+                            <a href="{{ route('odps.show', $childOdp) }}" class="inline-flex items-center justify-center px-3 py-1.5 text-xs font-semibold bg-purple-50 text-purple-700 rounded-lg hover:bg-purple-100 transition" title="Lihat Detail">
+                                <i class="fas fa-eye"></i>
+                            </a>
+                            @can('manage-odp')
+                            <form method="POST"
+                                  action="{{ route('odps.detach-child', [$odp, $childOdp]) }}"
+                                  onsubmit="return confirm('Lepas ODP child {{ $childOdp->kode_odp }} dari ODP ini?')"
+                                  class="inline">
+                                @csrf
+                                @method('DELETE')
+                                <button type="submit" class="inline-flex items-center justify-center px-2.5 py-1.5 text-xs font-semibold bg-red-50 text-red-600 rounded-lg hover:bg-red-100 transition" title="Lepas Koneksi">
+                                    <i class="fas fa-unlink"></i>
+                                </button>
+                            </form>
+                            @endcan
+                        </div>
                     </div>
                     @endforeach
                 </div>
+                @endif
             </div>
-            @endif
         </div>
     </div>
 
@@ -315,6 +353,7 @@
 
 @push('scripts')
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+@include('partials.leaflet-layers')
 <script>
     let map;
     let currentTileLayer = null;
@@ -322,15 +361,8 @@
     const odpLat = {{ $odp->latitude }};
     const odpLng = {{ $odp->longitude }};
 
-    const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '© OpenStreetMap contributors',
-        maxZoom: 19
-    });
-
-    const satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-        attribution: '© Esri',
-        maxZoom: 19
-    });
+    const osmLayer = window.createAppOsmLayer();
+    const satelliteLayer = window.createAppSatelliteLayer();
 
     // Initialize map
     function initMap() {
@@ -367,12 +399,7 @@
         });
 
         // Add ODP marker
-        const odpIcon = L.divIcon({
-            className: 'odp-marker',
-            html: '<div style="background: #9333ea; width: 30px; height: 30px; border-radius: 50%; border: 3px solid white; box-shadow: 0 2px 8px rgba(0,0,0,0.3);"></div>',
-            iconSize: [30, 30],
-            iconAnchor: [15, 15]
-        });
+        const odpIcon = window.getMapMarkerIcon('odp', @json($odp->status ?? 'aktif'));
 
         const odpMarker = L.marker([odpLat, odpLng], { icon: odpIcon }).addTo(map);
         odpMarker.bindPopup(`
@@ -387,12 +414,7 @@
 
         // Add pelanggan markers
         @foreach($odp->pelanggans->whereNotNull('latitude')->whereNotNull('longitude') as $pelanggan)
-        const pelangganIcon{{ $pelanggan->id }} = L.divIcon({
-            className: 'pelanggan-marker',
-            html: '<div style="background: #10b981; width: 20px; height: 20px; border-radius: 50%; border: 2px solid white; box-shadow: 0 2px 6px rgba(0,0,0,0.3);"></div>',
-            iconSize: [20, 20],
-            iconAnchor: [10, 10]
-        });
+        const pelangganIcon{{ $pelanggan->id }} = window.getMapMarkerIcon('pelanggan', @json($pelanggan->status ?? 'aktif'));
 
         L.marker([{{ $pelanggan->latitude }}, {{ $pelanggan->longitude }}], { icon: pelangganIcon{{ $pelanggan->id }} })
             .addTo(map)

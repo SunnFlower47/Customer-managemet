@@ -110,6 +110,15 @@
                         </td>
                         <td class="px-5 py-4">
                             <p class="text-sm font-semibold text-gray-900">{{ $odp->nama }}</p>
+                            @if($odp->odc || $odp->parentOdp)
+                            <p class="text-[11px] text-indigo-600 font-medium mt-0.5">
+                                @if($odp->parentOdp)
+                                    <i class="fas fa-link mr-1"></i>ODP: {{ $odp->parentOdp->kode_odp }}
+                                @elseif($odp->odc)
+                                    <i class="fas fa-project-diagram mr-1"></i>ODC: {{ $odp->odc->kode_odc }}
+                                @endif
+                            </p>
+                            @endif
                             @if($odp->alamat)
                             <p class="text-xs text-gray-500 mt-1 truncate">{{ Str::limit($odp->alamat, 50) }}</p>
                             @endif
@@ -126,18 +135,22 @@
                             </div>
                         </td>
                         <td class="px-5 py-4 whitespace-nowrap">
+                            @php
+                                $totalPel = (int) ($odp->pelanggans_count ?? 0);
+                                $aktifPel = (int) ($odp->aktif_pelanggans_count ?? 0);
+                            @endphp
                             <div class="flex flex-col gap-1">
                                 <div class="inline-flex items-center gap-1.5">
-                                    <span class="text-xl font-extrabold {{ $odp->pelanggans_count > 0 ? 'text-green-700' : 'text-gray-400' }}">
-                                        {{ $odp->pelanggans_count }}
+                                    <span class="text-xl font-extrabold {{ $totalPel > 0 ? 'text-green-700' : 'text-gray-400' }}">
+                                        {{ $totalPel }}
                                     </span>
                                     <span class="text-xs text-gray-500 font-medium">pelanggan</span>
                                 </div>
-                                @if($odp->pelanggans_count > 0)
+                                @if($totalPel > 0)
                                 <div class="text-[10px] text-gray-400">
-                                    <span class="text-green-600 font-semibold">{{ $odp->aktif_pelanggans_count }} aktif</span>
-                                    @if($odp->pelanggans_count - $odp->aktif_pelanggans_count > 0)
-                                    · <span class="text-red-500 font-semibold">{{ $odp->pelanggans_count - $odp->aktif_pelanggans_count }} isolir/nonaktif</span>
+                                    <span class="text-green-600 font-semibold">{{ $aktifPel }} aktif</span>
+                                    @if($totalPel - $aktifPel > 0)
+                                    · <span class="text-red-500 font-semibold">{{ $totalPel - $aktifPel }} isolir/nonaktif</span>
                                     @endif
                                 </div>
                                 @endif
@@ -220,10 +233,14 @@
                         </div>
                     </div>
                     <div class="bg-green-50 border border-green-100 rounded-lg p-2.5">
+                        @php
+                            $totalPelMob = (int) ($odp->pelanggans_count ?? 0);
+                            $aktifPelMob = (int) ($odp->aktif_pelanggans_count ?? 0);
+                        @endphp
                         <p class="text-[10px] font-semibold text-green-600 mb-1">Pelanggan</p>
-                        <p class="text-xl font-extrabold {{ $odp->pelanggans_count > 0 ? 'text-green-800' : 'text-gray-400' }}">{{ $odp->pelanggans_count }}</p>
-                        @if($odp->pelanggans_count > 0)
-                        <p class="text-[10px] text-green-600">{{ $odp->aktif_pelanggans_count }} aktif</p>
+                        <p class="text-xl font-extrabold {{ $totalPelMob > 0 ? 'text-green-800' : 'text-gray-400' }}">{{ $totalPelMob }}</p>
+                        @if($totalPelMob > 0)
+                        <p class="text-[10px] text-green-600">{{ $aktifPelMob }} aktif</p>
                         @else
                         <p class="text-[10px] text-gray-400 italic">belum ada</p>
                         @endif

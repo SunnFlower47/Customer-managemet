@@ -98,22 +98,25 @@
                     <div class="relative">
                         <input type="text"
                             id="penagih_search"
-                            class="w-full px-4 py-3 pl-12 border border-gray-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:border-orange-500 transition duration-200 text-sm font-medium bg-gray-50 focus:bg-white"
+                            class="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:border-orange-500 transition duration-200 text-sm font-medium bg-gray-50 focus:bg-white"
                             placeholder="Cari penagih..."
                             autocomplete="off">
-                        <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-                            <i class="fas fa-user-tie text-gray-400"></i>
-                        </div>
                         <input type="hidden" name="penagih_id" id="penagih_id" value="{{ request('penagih_id') }}">
-                        <div id="penagih_dropdown" class="absolute z-10 w-full mt-1 bg-white border-2 border-gray-200 rounded-xl shadow-xl hidden max-h-60 overflow-y-auto">
-                            <div class="px-4 py-3 text-gray-500 cursor-pointer hover:bg-gray-100 font-medium" data-value="">
+                        <div id="penagih_dropdown" class="absolute z-30 w-full mt-1 bg-white border-2 border-gray-200 rounded-xl shadow-lg hidden max-h-60 overflow-y-auto">
+                            <div class="px-4 py-3 text-gray-500 cursor-pointer hover:bg-gray-50 font-medium" data-value="">
                                 Semua Penagih
                             </div>
-                            @foreach($penagihs as $penagih)
-                                <div class="px-4 py-3 cursor-pointer hover:bg-gray-100 font-medium" data-value="{{ $penagih->id }}" data-name="{{ $penagih->nama }}">
-                                    {{ $penagih->nama }}
+                            @if(isset($penagihs) && $penagihs->count() > 0)
+                                @foreach($penagihs as $penagih)
+                                    <div class="px-4 py-3 cursor-pointer hover:bg-gray-50 font-medium" data-value="{{ $penagih->id }}" data-name="{{ $penagih->nama }}">
+                                        {{ $penagih->nama }}
+                                    </div>
+                                @endforeach
+                            @else
+                                <div class="px-4 py-3 text-gray-500 font-medium">
+                                    Tidak ada penagih
                                 </div>
-                            @endforeach
+                            @endif
                         </div>
                     </div>
                 </div>
@@ -121,11 +124,16 @@
                     <label for="odp_id" class="block text-sm font-semibold text-gray-700 mb-2">
                         <i class="fas fa-map-marker-alt mr-2 text-blue-600"></i>ODP
                     </label>
-                    <select name="odp_id" id="odp_id" class="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:border-orange-500 transition duration-200 text-sm font-medium bg-gray-50 focus:bg-white">
+                    <select name="odp_id"
+                            id="odp_id"
+                            data-searchable="true"
+                            data-accent="orange"
+                            data-search-placeholder="Cari kode atau nama ODP..."
+                            class="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:border-orange-500 transition duration-200 text-sm font-medium bg-gray-50 focus:bg-white">
                         <option value="">Semua ODP</option>
-                        @foreach(\App\Models\Odp::where('status', 'aktif')->get() as $odp)
+                        @foreach(\App\Models\Odp::active()->orderBy('nama')->get() as $odp)
                             <option value="{{ $odp->id }}" {{ request('odp_id') == $odp->id ? 'selected' : '' }}>
-                                {{ $odp->nama }} ({{ $odp->koordinat_latitude }}, {{ $odp->koordinat_longitude }})
+                                {{ $odp->kode_odp ? $odp->kode_odp . ' - ' : '' }}{{ $odp->nama }}
                             </option>
                         @endforeach
                     </select>
@@ -179,12 +187,12 @@
                 </a>
                 @can('export-pelanggan')
                 <a href="{{ route('pelanggans.export.pdf', request()->query()) }}" 
-                   onclick="showExportLoading('PDF')"
+                   onclick="return handleExportDownload(event, this, 'PDF')"
                    class="flex-1 bg-gradient-to-r from-red-600 to-red-700 text-white px-5 py-3 rounded-xl hover:shadow-lg hover:scale-105 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 text-center text-sm font-semibold transition-all duration-200 min-w-[140px]">
                     <i class="fas fa-file-pdf mr-2"></i>Export PDF
                 </a>
                 <a href="{{ route('pelanggans.export.excel', request()->query()) }}" 
-                   onclick="showExportLoading('Excel')"
+                   onclick="return handleExportDownload(event, this, 'Excel')"
                    class="flex-1 bg-gradient-to-r from-green-600 to-green-700 text-white px-5 py-3 rounded-xl hover:shadow-lg hover:scale-105 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2 text-center text-sm font-semibold transition-all duration-200 min-w-[140px]">
                     <i class="fas fa-file-excel mr-2"></i>Export Excel
                 </a>
@@ -723,26 +731,8 @@
                                 console.log('User cancelled deletion');
                             }
                         });
-                });
-
-                // Loading handler for export buttons
-                window.showExportLoading = function(type) {
-                    Swal.fire({
-                        title: 'Menyiapkan ' + type + '...',
-                        text: 'Mohon tunggu sebentar, data sedang diproses.',
-                        allowOutsideClick: false,
-                        showConfirmButton: false,
-                        didOpen: () => {
-                            Swal.showLoading();
-                        }
                     });
-
-                    // We close the swal after 8 seconds because browser doesn't signal 
-                    // when download starts. This is a safe threshold for shared hosting.
-                    setTimeout(() => {
-                        Swal.close();
-                    }, 8000);
-                }
+                });
 
             });
             </script>

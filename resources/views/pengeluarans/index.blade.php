@@ -22,6 +22,7 @@
                 <i class="fas fa-info-circle mr-2 text-red-500"></i>{{ $pengeluarans->total() }} pengeluaran
             </div>
             <a href="{{ route('pengeluarans.export', request()->query()) }}"
+               onclick="return handleExportDownload(event, this, 'PDF')"
                class="inline-flex items-center justify-center px-4 sm:px-5 py-2 text-xs sm:text-sm font-semibold bg-gradient-to-r from-green-600 to-green-700 text-white rounded-xl hover:shadow-lg transition">
                 <i class="fas fa-file-pdf mr-2 text-xs sm:text-sm"></i>Export PDF
             </a>

@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Laporan Pendapatan - {{ \App\Models\CompanyProfile::first()->initials ?? "BCM" }} WiFi Billing')
+@section('title', 'Laporan Pendapatan - WiFi Billing Management')
 
 @section('content')
 <div class="space-y-6 lg:space-y-8">
@@ -14,7 +14,13 @@
                 <p class="mt-1 text-xs sm:text-sm text-gray-600">Laporan pendapatan dari pembayaran pelanggan</p>
             </div>
         </div>
-        <div class="page-header__actions">
+        <div class="page-header__actions flex flex-wrap items-center gap-2">
+            @can('view-pendapatan')
+            <a href="{{ route('pendapatans.index') }}"
+               class="inline-flex items-center justify-center px-4 py-2 text-xs sm:text-sm font-semibold bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 transition">
+                <i class="fas fa-hand-holding-usd mr-2 text-xs sm:text-sm"></i>Data Pendapatan
+            </a>
+            @endcan
             <div class="inline-flex items-center justify-center px-4 py-2 text-xs sm:text-sm font-semibold border border-gray-200 rounded-xl text-gray-700 bg-white">
                 <i class="fas fa-info-circle mr-2 text-green-500"></i>Analisis pendapatan
             </div>
@@ -75,6 +81,9 @@
                 <div class="min-w-0">
                     <p class="text-xs font-semibold text-gray-600">Total Pendapatan</p>
                     <p class="stat-card__value text-gray-900">Rp {{ number_format($summary['total_pendapatan'], 0, ',', '.') }}</p>
+                    @if(($summary['total_pendapatan_lain'] ?? 0) > 0)
+                    <p class="text-[10px] text-gray-500 mt-1 truncate">Tagihan: Rp {{ number_format($summary['total_pendapatan_tagihan'], 0, ',', '.') }} <span class="mx-1">•</span> Lain: Rp {{ number_format($summary['total_pendapatan_lain'], 0, ',', '.') }}</p>
+                    @endif
                 </div>
             </div>
         </div>

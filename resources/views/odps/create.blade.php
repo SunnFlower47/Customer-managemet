@@ -121,6 +121,9 @@
                     </label>
                     <select name="odc_id"
                             id="odc_id"
+                            data-searchable="true"
+                            data-accent="purple"
+                            data-search-placeholder="Cari kode atau nama ODC..."
                             class="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-sm font-medium bg-gray-50 focus:bg-white @error('odc_id') border-red-500 @enderror">
                         <option value="">Pilih ODC (opsional)</option>
                         @foreach($odcs as $odc)
@@ -140,6 +143,9 @@
                     </label>
                     <select name="parent_odp_id"
                             id="parent_odp_id"
+                            data-searchable="true"
+                            data-accent="purple"
+                            data-search-placeholder="Cari kode ODP, nama, atau ODC..."
                             class="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-sm font-medium bg-gray-50 focus:bg-white @error('parent_odp_id') border-red-500 @enderror">
                         <option value="">Pilih ODP Terdekat (opsional)</option>
                         @foreach($activeOdps as $activeOdp)
@@ -273,12 +279,14 @@ document.addEventListener('DOMContentLoaded', function() {
     odcSelect.addEventListener('change', function() {
         if (this.value && parentOdpSelect.value) {
             parentOdpSelect.value = '';
+            window.syncSearchableSelect?.(parentOdpSelect);
         }
     });
 
     parentOdpSelect.addEventListener('change', function() {
         if (this.value && odcSelect.value) {
             odcSelect.value = '';
+            window.syncSearchableSelect?.(odcSelect);
         }
     });
 });

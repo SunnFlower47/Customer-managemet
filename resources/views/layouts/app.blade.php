@@ -751,7 +751,110 @@
                 }
             }
         }
+
+        // Accurate export download handler (closes loading right when download starts)
+        window.handleExportDownload = async function(event, element, type = 'File') {
+            if (event) {
+                event.preventDefault();
+            }
+
+            const url = element && element.href ? element.href : null;
+            if (!url) return false;
+
+            Swal.fire({
+                title: 'Menyiapkan ' + type + '...',
+                text: 'Mohon tunggu sebentar, data sedang diproses.',
+                allowOutsideClick: false,
+                showConfirmButton: false,
+                didOpen: () => {
+                    Swal.showLoading();
+                }
+            });
+
+            try {
+                const response = await fetch(url, {
+                    method: 'GET',
+                    credentials: 'same-origin',
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest'
+                    }
+                });
+
+                if (!response.ok) {
+                    throw new Error('Server mengembalikan status ' + response.status);
+                }
+
+                const contentType = (response.headers.get('content-type') || '').toLowerCase();
+                const disposition = response.headers.get('content-disposition') || '';
+
+                if (!disposition.toLowerCase().includes('attachment') && contentType.includes('text/html')) {
+                    if (response.redirected) {
+                        Swal.close();
+                        window.location.href = response.url;
+                        return false;
+                    }
+                    const html = await response.text();
+                    Swal.close();
+                    const printWin = window.open('', '_blank');
+                    if (printWin) {
+                        printWin.document.open();
+                        printWin.document.write(html);
+                        printWin.document.close();
+                    } else {
+                        document.open();
+                        document.write(html);
+                        document.close();
+                    }
+                    return false;
+                }
+
+                const blob = await response.blob();
+
+                let filename = 'export_' + type.toLowerCase() + '_' + new Date().toISOString().slice(0, 10);
+                const utf8Match = disposition.match(/filename\*=UTF-8''([^;\n]+)/i);
+                const asciiMatch = disposition.match(/filename="?([^";\n]+)"?/i);
+                if (utf8Match && utf8Match[1]) {
+                    filename = decodeURIComponent(utf8Match[1].trim());
+                } else if (asciiMatch && asciiMatch[1]) {
+                    filename = asciiMatch[1].trim();
+                }
+
+                const blobUrl = window.URL.createObjectURL(blob);
+                const tempLink = document.createElement('a');
+                tempLink.style.display = 'none';
+                tempLink.href = blobUrl;
+                tempLink.download = filename;
+                document.body.appendChild(tempLink);
+                tempLink.click();
+
+                setTimeout(() => {
+                    document.body.removeChild(tempLink);
+                    window.URL.revokeObjectURL(blobUrl);
+                }, 1000);
+
+                Swal.fire({
+                    icon: 'success',
+                    title: 'Download Dimulai',
+                    text: 'File ' + filename + ' berhasil disiapkan.',
+                    timer: 2000,
+                    showConfirmButton: false,
+                    timerProgressBar: true
+                });
+            } catch (error) {
+                console.error('Export error:', error);
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Gagal Export ' + type,
+                    text: 'Terjadi kesalahan saat menyiapkan file (' + error.message + ').',
+                    confirmButtonColor: '#EF4444'
+                });
+            }
+
+            return false;
+        };
     </script>
+
+    @include('partials.searchable-select')
 
     @stack('scripts')
 

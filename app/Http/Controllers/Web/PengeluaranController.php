@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Web\BaseController;
 use App\Models\Pengeluaran;
+use App\Services\LargePdfExportService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
@@ -191,14 +192,14 @@ class PengeluaranController extends BaseController
     /**
      * Export pengeluarans to PDF
      */
-    public function export(Request $request)
+    public function export(Request $request, LargePdfExportService $pdfExportService)
     {
-        $query = Pengeluaran::with('user');
+        $query = Pengeluaran::with('user:id,name');
 
         // Apply same filters as index
         if ($request->filled('search')) {
             $search = $request->search;
-            $query->where(function($q) use ($search) {
+            $query->where(function ($q) use ($search) {
                 $q->where('nama_pengeluaran', 'like', "%{$search}%")
                   ->orWhere('deskripsi', 'like', "%{$search}%")
                   ->orWhere('kategori', 'like', "%{$search}%");
@@ -227,23 +228,55 @@ class PengeluaranController extends BaseController
             $query->whereDate('tanggal_pengeluaran', '<=', $request->tanggal_sampai);
         }
 
-        $pengeluarans = $query->orderBy('tanggal_pengeluaran', 'desc')->get();
+        $totalCount = (clone $query)->count();
+        $agg = (clone $query)
+            ->selectRaw('COALESCE(SUM(jumlah), 0) as total_nilai, COALESCE(AVG(jumlah), 0) as rata_rata')
+            ->first();
 
-        // Get filter info for PDF
-        $filters = [
-            'kategori' => $request->kategori,
-            'status' => $request->status,
-            'metode_pembayaran' => $request->metode_pembayaran,
-            'bulan' => $request->bulan,
-            'tahun' => $request->tahun,
-            'tanggal_dari' => $request->tanggal_dari,
-            'tanggal_sampai' => $request->tanggal_sampai,
+        $globalSummary = [
+            'total_count' => $totalCount,
+            'total_nilai' => (float) ($agg->total_nilai ?? 0),
+            'rata_rata'   => (float) ($agg->rata_rata ?? 0),
         ];
 
-        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pengeluarans.pdf', compact('pengeluarans', 'filters'));
-        $pdf->setPaper('A4', 'landscape');
+        $filters = [
+            'search'            => $request->search,
+            'kategori'          => $request->kategori,
+            'status'            => $request->status,
+            'metode_pembayaran' => $request->metode_pembayaran,
+            'bulan'             => $request->bulan,
+            'tahun'             => $request->tahun,
+            'tanggal_dari'      => $request->tanggal_dari,
+            'tanggal_sampai'    => $request->tanggal_sampai,
+        ];
 
-        $filename = 'pengeluarans_' . date('Y-m-d_H-i-s') . '.pdf';
-        return $pdf->download($filename);
+        $companyProfile = \App\Models\CompanyProfile::first();
+        $printedBy = Auth::user()?->name ?? 'System';
+
+        $query->orderBy('tanggal_pengeluaran', 'desc')->orderBy('id', 'desc');
+
+        $baseFilename = 'pengeluarans_' . date('Y-m-d_H-i-s');
+
+        return $pdfExportService->export(
+            $query,
+            'pengeluarans.pdf',
+            fn ($pengeluarans, $batchMeta) => [
+                'pengeluarans'   => $pengeluarans,
+                'filters'        => $filters,
+                'batchMeta'      => $batchMeta,
+                'globalSummary'  => $globalSummary,
+                'companyProfile' => $companyProfile,
+                'printedBy'      => $printedBy,
+            ],
+            $baseFilename,
+            $totalCount,
+            [
+                'paper'        => 'A4',
+                'orientation'  => 'landscape',
+                'single_limit' => 1000,
+                'chunk_size'   => 500,
+                'zip_limit'    => 2500,
+            ]
+        );
     }
 }

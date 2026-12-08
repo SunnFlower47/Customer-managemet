@@ -25,14 +25,6 @@
         </div>
     </div>
     
-    {{-- 
-    ======================================================================================
-    [UI STATISTIK / RINCIAN PAJAK DI MENU PAKET - SEMENTARA DI-HIDE]
-    Petunjuk: Jika ingin mengaktifkan kembali, hapus DUA BARIS komentar Blade di bawah ini
-    yaitu baris yang dimulai dengan tanda KURUNG KURAWAL DUA STRIP (baris 35 dan baris terakhir blok).
-    ======================================================================================
-    --}}
-    {{--
     <!-- Stats Cards -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 sm:gap-6 mb-8">
         <!-- PPN Card -->
@@ -45,7 +37,7 @@
                     <p class="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">Total PPN</p>
                     <div class="flex items-baseline gap-1">
                         <span class="text-xs font-bold text-blue-500">Rp</span>
-                        <h3 class="text-xl font-bold text-slate-900">{{ number_format($stats['total_ppn'], 0, ',', '.') }}</h3>
+                        <h3 class="text-xl font-bold text-slate-900">{{ number_format($stats['total_ppn'] ?? 0, 0, ',', '.') }}</h3>
                     </div>
                 </div>
             </div>
@@ -61,7 +53,7 @@
                     <p class="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">Total BHP</p>
                     <div class="flex items-baseline gap-1">
                         <span class="text-xs font-bold text-indigo-500">Rp</span>
-                        <h3 class="text-xl font-bold text-slate-900">{{ number_format($stats['total_bhp'], 0, ',', '.') }}</h3>
+                        <h3 class="text-xl font-bold text-slate-900">{{ number_format($stats['total_bhp'] ?? 0, 0, ',', '.') }}</h3>
                     </div>
                 </div>
             </div>
@@ -77,7 +69,7 @@
                     <p class="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">Total USO</p>
                     <div class="flex items-baseline gap-1">
                         <span class="text-xs font-bold text-purple-500">Rp</span>
-                        <h3 class="text-xl font-bold text-slate-900">{{ number_format($stats['total_uso'], 0, ',', '.') }}</h3>
+                        <h3 class="text-xl font-bold text-slate-900">{{ number_format($stats['total_uso'] ?? 0, 0, ',', '.') }}</h3>
                     </div>
                 </div>
             </div>
@@ -93,7 +85,7 @@
                     <p class="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">Total ADM</p>
                     <div class="flex items-baseline gap-1">
                         <span class="text-xs font-bold text-orange-500">Rp</span>
-                        <h3 class="text-xl font-bold text-slate-900">{{ number_format($stats['total_adm'], 0, ',', '.') }}</h3>
+                        <h3 class="text-xl font-bold text-slate-900">{{ number_format($stats['total_adm'] ?? 0, 0, ',', '.') }}</h3>
                     </div>
                 </div>
             </div>
@@ -109,13 +101,12 @@
                     <p class="text-[10px] font-bold text-blue-100 uppercase tracking-wider mb-1">Total Semua Pajak</p>
                     <div class="flex items-baseline gap-1 text-white">
                         <span class="text-xs font-bold opacity-70">Rp</span>
-                        <h3 class="text-xl font-bold">{{ number_format($stats['grand_total_pajak'], 0, ',', '.') }}</h3>
+                        <h3 class="text-xl font-bold">{{ number_format($stats['grand_total_pajak'] ?? 0, 0, ',', '.') }}</h3>
                     </div>
                 </div>
             </div>
         </div>
     </div>
-    --}}
 
     <div class="app-card app-card--soft overflow-hidden">
         <div class="hidden lg:block overflow-x-auto">
@@ -156,6 +147,12 @@
                         <td class="px-5 py-4 whitespace-nowrap">
                             <div class="bg-gradient-to-r from-green-50 to-emerald-50 px-4 py-2.5 rounded-2xl border border-green-100">
                                 <p class="text-base font-bold text-green-900">Rp {{ number_format($paket->harga, 0, ',', '.') }}</p>
+                                @if((float)$paket->harga_dasar > 0)
+                                    @php $totalPajakRow = (float)$paket->ppn_nominal + (float)$paket->bhp_nominal + (float)$paket->uso_nominal + (float)($paket->adm_nominal ?? 0); @endphp
+                                    <p class="text-[10px] text-green-700 mt-0.5">
+                                        Dasar: Rp {{ number_format((float)$paket->harga_dasar, 0, ',', '.') }} · Pajak: Rp {{ number_format($totalPajakRow, 0, ',', '.') }}
+                                    </p>
+                                @endif
                             </div>
                         </td>
                         <td class="px-5 py-4">

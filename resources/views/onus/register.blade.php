@@ -141,7 +141,12 @@ $pelangganSearchOptions = $pelanggans->map(function ($pelanggan) {
                         </div>
                         <div>
                             <label class="{{ $labelClass }}">ODP</label>
-                            <select name="odp_id" id="register-odp-select" class="{{ $inputClass }}">
+                            <select name="odp_id"
+                                    id="register-odp-select"
+                                    data-searchable="true"
+                                    data-accent="blue"
+                                    data-search-placeholder="Cari kode atau nama ODP..."
+                                    class="{{ $inputClass }}">
                                 <option value="">Tidak dihubungkan</option>
                                 @foreach($odps as $odp)
                                 <option value="{{ $odp->id }}" {{ old('odp_id') == $odp->id ? 'selected' : '' }}>

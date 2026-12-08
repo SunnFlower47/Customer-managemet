@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'User Management - {{ \App\Models\CompanyProfile::first()->initials ?? "BCM" }} WiFi Billing')
+@section('title', 'User Management - WiFi Billing Management')
 
 @section('content')
 <div class="space-y-6 lg:space-y-8">

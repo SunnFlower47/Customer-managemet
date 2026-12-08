@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
+use App\Services\LargePdfExportService;
 use App\Services\MikrotikService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Maatwebsite\Excel\Facades\Excel;
@@ -125,6 +126,10 @@ class PelangganController extends BaseController
         ]);
 
         $pelanggan = Pelanggan::create($request->all());
+
+        if ($pelanggan->odp_id) {
+            \App\Models\Odp::find($pelanggan->odp_id)?->syncPortTerpakai();
+        }
 
         // Auto-generate default password for new customer
         $defaultPassword = '123456';
@@ -263,8 +268,16 @@ class PelangganController extends BaseController
         $newPenagihId = $request->penagih_id;
         $oldPaketId = $pelanggan->paket_id;
         $newPaketId = $request->paket_id;
+        $oldOdpId = $pelanggan->odp_id;
+        $oldStatus = $pelanggan->status;
 
         $pelanggan->update($request->all());
+
+        if ($oldOdpId != $pelanggan->odp_id || $oldStatus !== $pelanggan->status) {
+            foreach (array_unique(array_filter([$oldOdpId, $pelanggan->odp_id])) as $odpId) {
+                \App\Models\Odp::find($odpId)?->syncPortTerpakai();
+            }
+        }
 
         // Handle package change - create new package history entry
         if ($oldPaketId != $newPaketId) {
@@ -314,7 +327,12 @@ class PelangganController extends BaseController
             return redirect()->back()->with('error', 'Tidak ada data yang dipilih.');
         }
 
+        $odpIds = Pelanggan::whereIn('id', $ids)->whereNotNull('odp_id')->pluck('odp_id')->unique()->all();
         $count = Pelanggan::whereIn('id', $ids)->delete();
+
+        foreach ($odpIds as $odpId) {
+            \App\Models\Odp::find($odpId)?->syncPortTerpakai();
+        }
 
         return redirect()->back()->with('success', "Berhasil menghapus {$count} pelanggan.");
     }
@@ -335,7 +353,12 @@ class PelangganController extends BaseController
             return redirect()->back()->with('error', 'Tidak ada data yang dipilih.');
         }
 
+        $odpIds = Pelanggan::whereIn('id', $ids)->whereNotNull('odp_id')->pluck('odp_id')->unique()->all();
         $count = Pelanggan::whereIn('id', $ids)->update(['status' => $request->status]);
+
+        foreach ($odpIds as $odpId) {
+            \App\Models\Odp::find($odpId)?->syncPortTerpakai();
+        }
 
         return redirect()->back()->with('success', "Berhasil mengubah status {$count} pelanggan menjadi " . ucfirst($request->status) . ".");
     }
@@ -345,7 +368,12 @@ class PelangganController extends BaseController
      */
     public function destroy(Request $request, Pelanggan $pelanggan)
     {
+        $odpId = $pelanggan->odp_id;
         $pelanggan->delete();
+
+        if ($odpId) {
+            \App\Models\Odp::find($odpId)?->syncPortTerpakai();
+        }
 
         // Preserve pagination and filters when redirecting
         $redirectParams = $request->only(['page', 'search', 'status', 'penagih_id', 'paket_id']);
@@ -355,9 +383,9 @@ class PelangganController extends BaseController
     /**
      * Export pelanggans to PDF
      */
-    public function exportPdf(Request $request)
+    public function exportPdf(Request $request, LargePdfExportService $pdfExportService)
     {
-        $query = Pelanggan::with(['paket', 'penagih']);
+        $query = Pelanggan::query();
 
         // Jangan masukkan pelanggan yang isolir
         $query->where('status', '!=', 'isolir');
@@ -373,9 +401,10 @@ class PelangganController extends BaseController
         // Apply same filters as index
         if ($request->filled('search')) {
             $search = $request->search;
-            $query->where(function($q) use ($search) {
+            $query->where(function ($q) use ($search) {
                 $q->where('nama', 'like', "%{$search}%")
                   ->orWhere('pppoe', 'like', "%{$search}%")
+                  ->orWhere('serial_number_stb', 'like', "%{$search}%")
                   ->orWhere('no_hp', 'like', "%{$search}%")
                   ->orWhere('alamat', 'like', "%{$search}%");
             });
@@ -390,29 +419,92 @@ class PelangganController extends BaseController
         if ($request->filled('penagih_id') && in_array(Auth::user()->role, ['admin', 'operator'])) {
             $query->where('penagih_id', $request->penagih_id);
         }
+        if ($request->filled('odp_id')) {
+            $query->where('odp_id', $request->odp_id);
+        }
+        if ($request->filled('date_from')) {
+            $query->whereDate('tanggal_mulai', '>=', $request->date_from);
+        }
+        if ($request->filled('date_to')) {
+            $query->whereDate('tanggal_mulai', '<=', $request->date_to);
+        }
+        if ($request->filled('created_from')) {
+            $query->whereDate('created_at', '>=', $request->created_from);
+        }
+        if ($request->filled('created_to')) {
+            $query->whereDate('created_at', '<=', $request->created_to);
+        }
 
-        // Limit to prevent OOM on shared hosting (max 500 records)
-        $pelanggans = $query->orderBy('paket_id')->orderBy('nama')->limit(500)->get();
+        $totalCount = (clone $query)->count();
+        $statusCounts = (clone $query)
+            ->selectRaw('status, COUNT(*) as cnt')
+            ->groupBy('status')
+            ->pluck('cnt', 'status');
 
-        // Temporarily increase memory limit for PDF generation
-        $prevMemory = ini_get('memory_limit');
-        ini_set('memory_limit', '256M');
+        $globalStats = [
+            'total'        => $totalCount,
+            'aktif'        => (int) ($statusCounts['aktif'] ?? 0),
+            'bayar_double' => (int) ($statusCounts['bayar double'] ?? 0),
+            'nonaktif'     => (int) ($statusCounts['nonaktif'] ?? 0),
+        ];
 
-        $pdf = Pdf::loadView('pelanggans.pdf', compact('pelanggans'))
-            ->setPaper('A4', 'landscape')
-            ->setOptions([
-                'isRemoteEnabled'        => false,
-                'isHtml5ParserEnabled'   => false,
-                'isFontSubsettingEnabled'=> true,
-                'dpi'                    => 72,
-                'defaultFont'            => 'Arial',
-            ]);
+        $companyProfile = \App\Models\CompanyProfile::first();
 
-        ini_set('memory_limit', $prevMemory);
+        $query->select(['id', 'nama', 'nik', 'no_hp', 'status', 'paket_id'])
+            ->with(['paket:id,nama_paket,harga_dasar,ppn_nominal,bhp_nominal,uso_nominal,adm_nominal,harga'])
+            ->orderBy('paket_id')
+            ->orderBy('nama')
+            ->orderBy('id');
 
-        $filename = 'pelanggans_' . date('Y-m-d_H-i-s') . '.pdf';
+        $baseFilename = 'pelanggans_' . date('Y-m-d_H-i-s');
 
-        return $pdf->download($filename);
+        return $pdfExportService->export(
+            $query,
+            'pelanggans.pdf',
+            fn ($pelanggans, $batchMeta) => [
+                'pelanggans'     => $pelanggans,
+                'batchMeta'      => $batchMeta,
+                'globalStats'    => $globalStats,
+                'companyProfile' => $companyProfile,
+            ],
+            $baseFilename,
+            $totalCount,
+            [
+                'paper'        => 'A4',
+                'orientation'  => 'landscape',
+                'single_limit' => 1000,
+                'chunk_size'   => 500,
+                'zip_limit'    => 2500,
+                'print_stream' => [
+                    'title'    => ($companyProfile->official_name ?? $companyProfile->nama_perusahaan ?? 'WIFI BILLING') . ' - Laporan Daftar Pelanggan',
+                    'subtitle' => 'Aktif: ' . $globalStats['aktif'] . ' | Bayar Double: ' . $globalStats['bayar_double'] . ' | Nonaktif: ' . $globalStats['nonaktif'],
+                    'headers'  => ['No', 'Nama', 'NIK', 'No HP', 'Nama Paket', 'Harga Dasar', 'PPN', 'BHP', 'USO', 'ADM', 'Total'],
+                    'row_mapper' => function ($p, $no) {
+                        $hd = $p->paket ? (float) $p->paket->harga_dasar : 0;
+                        $ppn = $p->paket ? (float) $p->paket->ppn_nominal : 0;
+                        $bhp = $p->paket ? (float) $p->paket->bhp_nominal : 0;
+                        $uso = $p->paket ? (float) $p->paket->uso_nominal : 0;
+                        $adm = $p->paket ? (float) ($p->paket->adm_nominal ?? 0) : 0;
+                        $tot = $hd + $ppn + $bhp + $uso + $adm;
+                        return [
+                            $no,
+                            $p->nama,
+                            $p->nik ?: '-',
+                            $p->no_hp ?? '-',
+                            $p->paket?->nama_paket ?? '-',
+                            number_format($hd, 0, ',', '.'),
+                            number_format($ppn, 0, ',', '.'),
+                            number_format($bhp, 0, ',', '.'),
+                            number_format($uso, 0, ',', '.'),
+                            number_format($adm, 0, ',', '.'),
+                            number_format($tot, 0, ',', '.'),
+                        ];
+                    },
+                    'excel_url' => route('pelanggans.export.excel', $request->query()),
+                    'back_url'  => route('pelanggans.index', $request->query()),
+                ],
+            ]
+        );
     }
 
     /**

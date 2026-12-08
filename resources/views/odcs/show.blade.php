@@ -149,21 +149,45 @@
     </div>
 
     <!-- ODP Terhubung -->
-    <div class="app-card">
-        <div class="flex items-center justify-between mb-4">
+    <div id="odp-terhubung" class="app-card">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
             <div>
                 <p class="text-xs uppercase tracking-wide text-indigo-500 font-semibold">ODP Tersambung</p>
                 <h2 class="text-base font-semibold text-gray-900">Daftar ODP yang terhubung ke ODC ini</h2>
             </div>
-            <span class="inline-flex items-center px-3 py-1 rounded-full text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-100">
-                {{ $odc->odps->count() }} ODP
-            </span>
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="inline-flex items-center px-3 py-1 rounded-full text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-100">
+                    {{ $odc->odps->count() }} ODP
+                </span>
+                @if(auth()->user()->can('manage-odc') || auth()->user()->can('manage-odp'))
+                <button type="button"
+                        onclick="var p=document.getElementById('odc-odp-picker'); p.classList.toggle('hidden'); if(!p.classList.contains('hidden')) p.querySelector('[data-picker-search]')?.focus();"
+                        class="inline-flex items-center px-3.5 py-1.5 text-xs font-semibold bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 transition shadow-sm">
+                    <i class="fas fa-plus mr-1.5"></i>Hubungkan ODP
+                </button>
+                @endif
+            </div>
         </div>
+
+        @if(auth()->user()->can('manage-odc') || auth()->user()->can('manage-odp'))
+            @include('partials.odp-multi-picker', [
+                'pickerId' => 'odc-odp-picker',
+                'action' => route('odcs.attach-odps', $odc),
+                'inputName' => 'odp_ids[]',
+                'title' => 'Hubungkan ODP ke ' . $odc->kode_odc,
+                'subtitle' => 'Cari dan centang satu atau beberapa ODP sekaligus untuk dihubungkan langsung ke ODC ini.',
+                'odps' => $availableOdps,
+                'accent' => 'indigo',
+            ])
+        @endif
 
         @if($odc->odps->isEmpty())
             <div class="py-10 text-center text-gray-400">
                 <i class="fas fa-map-marker-alt text-4xl mb-3"></i>
                 <p class="text-sm font-semibold">Belum ada ODP yang terhubung ke ODC ini</p>
+                @if(auth()->user()->can('manage-odc') || auth()->user()->can('manage-odp'))
+                <p class="text-xs text-gray-500 mt-1">Klik tombol <strong>Hubungkan ODP</strong> di kanan atas untuk mencari dan menyambungkan ODP.</p>
+                @endif
             </div>
         @else
         <!-- Desktop Table -->
@@ -183,7 +207,12 @@
                     @foreach($odc->odps as $odp)
                     <tr class="hover:bg-indigo-50 transition">
                         <td class="px-5 py-4 whitespace-nowrap text-sm font-semibold text-gray-900">
-                            {{ $odp->kode_odp }}
+                            <div>{{ $odp->kode_odp }}</div>
+                            @if($odp->parentOdp)
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-medium bg-amber-50 text-amber-700 border border-amber-200 mt-1">
+                                    via {{ $odp->parentOdp->kode_odp }}
+                                </span>
+                            @endif
                         </td>
                         <td class="px-5 py-4">
                             <p class="text-sm font-semibold text-gray-900">{{ $odp->nama }}</p>
@@ -203,10 +232,27 @@
                             </span>
                         </td>
                         <td class="px-5 py-4 whitespace-nowrap text-center">
-                            <a href="{{ route('odps.show', $odp) }}"
-                               class="inline-flex items-center justify-center px-3 py-1.5 text-xs font-semibold bg-blue-50 text-blue-700 rounded-lg hover:bg-blue-100 transition">
-                                <i class="fas fa-eye"></i>
-                            </a>
+                            <div class="inline-flex items-center justify-center gap-1.5">
+                                <a href="{{ route('odps.show', $odp) }}"
+                                   class="inline-flex items-center justify-center px-3 py-1.5 text-xs font-semibold bg-blue-50 text-blue-700 rounded-lg hover:bg-blue-100 transition"
+                                   title="Lihat Detail ODP">
+                                    <i class="fas fa-eye"></i>
+                                </a>
+                                @if((auth()->user()->can('manage-odc') || auth()->user()->can('manage-odp')) && !$odp->parent_odp_id)
+                                <form method="POST"
+                                      action="{{ route('odcs.detach-odp', [$odc, $odp]) }}"
+                                      onsubmit="return confirm('Lepas koneksi ODP {{ $odp->kode_odp }} dari ODC ini?')"
+                                      class="inline">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit"
+                                            class="inline-flex items-center justify-center px-2.5 py-1.5 text-xs font-semibold bg-red-50 text-red-600 rounded-lg hover:bg-red-100 transition"
+                                            title="Lepas dari ODC">
+                                        <i class="fas fa-unlink"></i>
+                                    </button>
+                                </form>
+                                @endif
+                            </div>
                         </td>
                     </tr>
                     @endforeach
@@ -229,10 +275,25 @@
                             {{ ucfirst($odp->status) }}
                         </span>
                     </div>
-                    <a href="{{ route('odps.show', $odp) }}"
-                       class="inline-flex items-center justify-center px-3 py-2 text-xs font-semibold bg-blue-50 text-blue-700 rounded-lg hover:bg-blue-100 transition">
-                        <i class="fas fa-eye"></i>
-                    </a>
+                    <div class="flex items-center gap-1.5">
+                        <a href="{{ route('odps.show', $odp) }}"
+                           class="inline-flex items-center justify-center px-3 py-2 text-xs font-semibold bg-blue-50 text-blue-700 rounded-lg hover:bg-blue-100 transition">
+                            <i class="fas fa-eye"></i>
+                        </a>
+                        @if((auth()->user()->can('manage-odc') || auth()->user()->can('manage-odp')) && !$odp->parent_odp_id)
+                        <form method="POST"
+                              action="{{ route('odcs.detach-odp', [$odc, $odp]) }}"
+                              onsubmit="return confirm('Lepas koneksi ODP {{ $odp->kode_odp }} dari ODC ini?')"
+                              class="inline">
+                            @csrf
+                            @method('DELETE')
+                            <button type="submit"
+                                    class="inline-flex items-center justify-center px-3 py-2 text-xs font-semibold bg-red-50 text-red-600 rounded-lg hover:bg-red-100 transition">
+                                <i class="fas fa-unlink"></i>
+                            </button>
+                        </form>
+                        @endif
+                    </div>
                 </div>
             </div>
             @endforeach
@@ -245,19 +306,13 @@
 @push('scripts')
 @if($odc->latitude && $odc->longitude)
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+@include('partials.leaflet-layers')
 <script>
     const odcLat = {{ $odc->latitude }};
     const odcLng = {{ $odc->longitude }};
 
-    const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '© OpenStreetMap contributors',
-        maxZoom: 19
-    });
-
-    const satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-        attribution: '© Esri',
-        maxZoom: 19
-    });
+    const osmLayer = window.createAppOsmLayer();
+    const satelliteLayer = window.createAppSatelliteLayer();
 
     let map;
     let currentTileLayer = null;
@@ -295,12 +350,7 @@
             span.textContent = satelliteMode ? '🗺️ Peta' : '🛰️ Satelit';
         });
 
-        const odcIcon = L.divIcon({
-            className: 'odc-marker',
-            html: '<div style=\"background: #4f46e5; width: 32px; height: 32px; border-radius: 50%; border: 3px solid white; box-shadow: 0 2px 8px rgba(0,0,0,0.3);\"></div>',
-            iconSize: [32, 32],
-            iconAnchor: [16, 16]
-        });
+        const odcIcon = window.getMapMarkerIcon('odc', @json($odc->status ?? 'aktif'));
 
         const odcMarker = L.marker([odcLat, odcLng], { icon: odcIcon }).addTo(map);
         odcMarker.bindPopup(`
@@ -311,12 +361,7 @@
         `);
 
         @foreach($odc->odps->whereNotNull('latitude')->whereNotNull('longitude') as $odp)
-        const odpIcon{{ $odp->id }} = L.divIcon({
-            className: 'odp-marker',
-            html: '<div style=\"background: #0ea5e9; width: 22px; height: 22px; border-radius: 50%; border: 2px solid white; box-shadow: 0 2px 6px rgba(0,0,0,0.3);\"></div>',
-            iconSize: [22, 22],
-            iconAnchor: [11, 11]
-        });
+        const odpIcon{{ $odp->id }} = window.getMapMarkerIcon('odp', @json($odp->status ?? 'aktif'));
 
         L.marker([{{ $odp->latitude }}, {{ $odp->longitude }}], { icon: odpIcon{{ $odp->id }} })
             .addTo(map)

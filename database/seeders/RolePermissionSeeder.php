@@ -50,6 +50,13 @@ class RolePermissionSeeder extends Seeder
             'update-status-pembayaran',
             'print-invoice-pembayaran',
 
+            // Pendapatan
+            'view-pendapatan',
+            'create-pendapatan',
+            'edit-pendapatan',
+            'delete-pendapatan',
+            'export-pendapatan',
+
             // Pengeluaran
             'view-pengeluaran',
             'create-pengeluaran',
@@ -158,6 +165,10 @@ class RolePermissionSeeder extends Seeder
             'export-pembayaran',
             'update-status-pembayaran',
             'print-invoice-pembayaran',
+            'view-pendapatan',
+            'create-pendapatan',
+            'edit-pendapatan',
+            'export-pendapatan',
             'view-pengeluaran',
             'create-pengeluaran',
             'edit-pengeluaran',
@@ -189,6 +200,12 @@ class RolePermissionSeeder extends Seeder
         $adminUsers = User::where('role', 'admin')->get();
         foreach ($adminUsers as $user) {
             $user->assignRole('admin');
+        }
+
+        // Assign operator role to existing operator users
+        $operatorUsers = User::where('role', 'operator')->get();
+        foreach ($operatorUsers as $user) {
+            $user->assignRole('operator');
         }
 
         // Assign penagih role to existing penagih users

@@ -20,14 +20,17 @@
         <div class="page-header__actions flex flex-col sm:flex-row gap-2 sm:gap-3">
             @if(in_array(auth()->user()?->role ?? 'guest', ['admin', 'operator']))
             <a href="{{ route('pembayarans.export', request()->query()) }}"
+               onclick="return handleExportDownload(event, this, 'PDF')"
                class="inline-flex items-center justify-center px-4 py-2 text-xs sm:text-sm font-semibold bg-gradient-to-r from-red-500 to-red-600 text-white rounded-xl hover:shadow-lg hover:scale-[1.02] transition">
                 <i class="fas fa-file-pdf mr-2 text-xs sm:text-sm"></i>PDF
             </a>
             <a href="{{ route('pembayarans.export.excel', request()->query()) }}"
+               onclick="return handleExportDownload(event, this, 'Excel')"
                class="inline-flex items-center justify-center px-4 py-2 text-xs sm:text-sm font-semibold bg-gradient-to-r from-green-500 to-green-600 text-white rounded-xl hover:shadow-lg hover:scale-[1.02] transition">
                 <i class="fas fa-file-excel mr-2 text-xs sm:text-sm"></i>Excel
             </a>
             <a href="{{ route('pembayarans.export.csv', request()->query()) }}"
+               onclick="return handleExportDownload(event, this, 'CSV')"
                class="inline-flex items-center justify-center px-4 py-2 text-xs sm:text-sm font-semibold bg-gradient-to-r from-blue-500 to-blue-600 text-white rounded-xl hover:shadow-lg hover:scale-[1.02] transition">
                 <i class="fas fa-file-csv mr-2 text-xs sm:text-sm"></i>CSV
             </a>

@@ -19,7 +19,7 @@ class OdpObserver
 
         // Update ODC status if ODP is connected to ODC
         if ($odp->odc_id) {
-            $odp->odc->syncStatusBasedOnPorts();
+            \App\Models\Odc::find($odp->odc_id)?->syncStatusBasedOnPorts();
         }
     }
 
@@ -52,12 +52,20 @@ class OdpObserver
             }
         }
 
+        // Handle perubahan odc_id (pindah / arahkan ke ODC)
+        if ($odp->isDirty('odc_id')) {
+            $oldOdcId = $odp->getOriginal('odc_id');
+            if ($oldOdcId) {
+                \App\Models\Odc::find($oldOdcId)?->syncStatusBasedOnPorts();
+            }
+        }
+
         // Sync port terpakai ODP ini (includes auto-update status)
         $odp->syncPortTerpakai();
 
         // Update ODC status if ODP is connected to ODC
         if ($odp->odc_id) {
-            $odp->odc->syncStatusBasedOnPorts();
+            \App\Models\Odc::find($odp->odc_id)?->syncStatusBasedOnPorts();
         }
     }
 

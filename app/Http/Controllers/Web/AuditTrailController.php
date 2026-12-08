@@ -74,7 +74,7 @@ class AuditTrailController extends Controller
     }
 
     /**
-     * Export audit trails to Excel
+     * Export audit trails to CSV (streamed in chunks for 17k+ records)
      */
     public function export(Request $request)
     {
@@ -84,7 +84,7 @@ class AuditTrailController extends Controller
             // Apply same filters as index
             if ($request->filled('search')) {
                 $search = $request->search;
-                $query->where(function($q) use ($search) {
+                $query->where(function ($q) use ($search) {
                     $q->where('event', 'like', "%{$search}%")
                       ->orWhere('auditable_type', 'like', "%{$search}%")
                       ->orWhere('tags', 'like', "%{$search}%");
@@ -107,32 +107,52 @@ class AuditTrailController extends Controller
                 $query->whereDate('created_at', '<=', $request->date_to);
             }
 
-            $auditTrails = $query->orderBy('created_at', 'desc')->get();
-
+            $query->orderBy('created_at', 'desc')->orderBy('id', 'desc');
             $filename = 'audit_trails_' . date('Y-m-d_H-i-s') . '.csv';
 
-            // Create CSV content that Excel can open
-            $csvContent = "ID,User ID,Event,Auditable Type,Auditable ID,Tags,IP Address,User Agent,Created At\n";
-            
-            foreach ($auditTrails as $audit) {
-                $csvContent .= '"' . $audit->id . '",';
-                $csvContent .= '"' . $audit->user_id . '",';
-                $csvContent .= '"' . $audit->event . '",';
-                $csvContent .= '"' . $audit->auditable_type . '",';
-                $csvContent .= '"' . $audit->auditable_id . '",';
-                $csvContent .= '"' . str_replace('"', '""', $audit->tags) . '",';
-                $csvContent .= '"' . $audit->ip_address . '",';
-                $csvContent .= '"' . str_replace('"', '""', $audit->user_agent) . '",';
-                $csvContent .= '"' . $audit->created_at->format('Y-m-d H:i:s') . '"' . "\n";
-            }
+            return response()->streamDownload(function () use ($query) {
+                @set_time_limit(300);
+                $file = fopen('php://output', 'w');
+                fwrite($file, "\xEF\xBB\xBF");
 
-            $headers = [
+                fputcsv($file, [
+                    'ID',
+                    'User ID',
+                    'Event',
+                    'Auditable Type',
+                    'Auditable ID',
+                    'Tags',
+                    'IP Address',
+                    'User Agent',
+                    'Created At',
+                ]);
+
+                $query->chunk(500, function ($auditTrails) use ($file) {
+                    foreach ($auditTrails as $audit) {
+                        fputcsv($file, [
+                            $audit->id,
+                            $audit->user_id ?? '',
+                            $audit->event ?? '',
+                            $audit->auditable_type ?? '',
+                            $audit->auditable_id ?? '',
+                            $audit->tags ?? '',
+                            $audit->ip_address ?? '',
+                            $audit->user_agent ?? '',
+                            $audit->created_at ? $audit->created_at->format('Y-m-d H:i:s') : '',
+                        ]);
+                    }
+
+                    if (ob_get_level() > 0 && ob_get_length() > 0) {
+                        ob_flush();
+                    }
+                    flush();
+                });
+
+                fclose($file);
+            }, $filename, [
                 'Content-Type' => 'text/csv; charset=UTF-8',
-                'Content-Disposition' => 'attachment; filename="' . $filename . '"',
                 'Cache-Control' => 'max-age=0',
-            ];
-
-            return response($csvContent, 200, $headers);
+            ]);
         } catch (\Exception $e) {
             return redirect()->back()->with('error', 'Export failed: ' . $e->getMessage());
         }

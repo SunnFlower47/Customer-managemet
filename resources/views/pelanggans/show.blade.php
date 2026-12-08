@@ -438,19 +438,13 @@
 @push('scripts')
 @if($pelanggan->hasLocation())
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+@include('partials.leaflet-layers')
 <script>
     let currentTileLayer = null;
     let satelliteMode = false;
 
-    const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '© OpenStreetMap contributors',
-        maxZoom: 19
-    });
-
-    const satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-        attribution: '© Esri',
-        maxZoom: 19
-    });
+    const osmLayer = window.createAppOsmLayer();
+    const satelliteLayer = window.createAppSatelliteLayer();
 
     function initPelangganMap() {
         const lat = {{ $pelanggan->latitude }};
@@ -488,12 +482,7 @@
             span.textContent = satelliteMode ? '🗺️ Peta' : '🛰️ Satelit';
         });
 
-        const pelangganIcon = L.divIcon({
-            className: 'pelanggan-marker',
-            html: '<div style="background: #10b981; width: 30px; height: 30px; border-radius: 50%; border: 3px solid white; box-shadow: 0 2px 8px rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center;"><i class="fas fa-home" style="color: white; font-size: 14px;"></i></div>',
-            iconSize: [30, 30],
-            iconAnchor: [15, 15]
-        });
+        const pelangganIcon = window.getMapMarkerIcon('pelanggan', @json($pelanggan->status ?? 'aktif'));
 
         L.marker([lat, lng], { icon: pelangganIcon })
             .addTo(map)
@@ -510,12 +499,7 @@
 
         @if($pelanggan->odp)
         // Add ODP marker if exists
-        const odpIcon = L.divIcon({
-            className: 'odp-marker',
-            html: '<div style="background: #9333ea; width: 25px; height: 25px; border-radius: 50%; border: 2px solid white; box-shadow: 0 2px 6px rgba(0,0,0,0.3);"></div>',
-            iconSize: [25, 25],
-            iconAnchor: [12, 12]
-        });
+        const odpIcon = window.getMapMarkerIcon('odp', @json($pelanggan->odp->status ?? 'aktif'));
 
         L.marker([{{ $pelanggan->odp->latitude }}, {{ $pelanggan->odp->longitude }}], { icon: odpIcon })
             .addTo(map)

@@ -93,6 +93,7 @@ class PenagihController extends BaseController
      */
     public function edit(Penagih $penagih)
     {
+        $penagih->load('user');
         return view('penagihs.edit', compact('penagih'));
     }
 
@@ -101,17 +102,51 @@ class PenagihController extends BaseController
      */
     public function update(Request $request, Penagih $penagih)
     {
-        $request->validate([
-            'nama' => 'required|string|max:255',
-            'email' => 'required|email|unique:penagihs,email,' . $penagih->id,
-            'no_hp' => 'nullable|string|max:20',
-            'alamat' => 'nullable|string',
-            'aktif' => 'boolean'
-        ]);
+        try {
+            $request->validate([
+                'nama' => 'required|string|max:255',
+                'email' => 'required|email|unique:penagihs,email,' . $penagih->id,
+                'no_hp' => 'nullable|string|max:20',
+                'alamat' => 'nullable|string',
+                'create_user_account' => 'nullable|boolean',
+                'user_name' => 'required_if:create_user_account,1|nullable|string|max:255',
+                'user_email' => 'required_if:create_user_account,1|nullable|email|unique:users,email',
+                'user_password' => 'required_if:create_user_account,1|nullable|string|min:6',
+                'aktif' => 'nullable|boolean',
+            ]);
 
-        $penagih->update($request->all());
+            $penagih->update([
+                'nama' => $request->nama,
+                'email' => $request->email,
+                'no_hp' => $request->no_hp,
+                'alamat' => $request->alamat,
+                'aktif' => $request->has('aktif') ? true : false,
+            ]);
 
-        return $this->redirectToRouteWithParams('penagihs.index', $request, 'Penagih berhasil diperbarui.');
+            // Create user account if requested and penagih doesn't have one yet
+            if (!$penagih->user_id && $request->has('create_user_account') && $request->create_user_account) {
+                $user = User::create([
+                    'name' => $request->user_name,
+                    'email' => $request->user_email,
+                    'password' => Hash::make($request->user_password),
+                    'role' => 'penagih',
+                    'aktif' => true,
+                ]);
+
+                // Ensure role & permissions applied
+                if (method_exists($user, 'assignRole')) {
+                    $user->assignRole('penagih');
+                }
+
+                $penagih->update(['user_id' => $user->id]);
+            }
+
+            return $this->redirectToRouteWithParams('penagihs.index', $request, 'Penagih berhasil diperbarui.');
+        } catch (\Exception $e) {
+            return redirect()->back()
+                ->withInput()
+                ->with('error', 'Terjadi kesalahan: ' . $e->getMessage());
+        }
     }
 
     /**

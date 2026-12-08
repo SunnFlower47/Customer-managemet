@@ -28,6 +28,9 @@
 
 @push('scripts')
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+@once
+    @include('partials.leaflet-layers')
+@endonce
 <script>
 (function() {
     const mapId = '{{ $mapId }}';
@@ -46,15 +49,8 @@
     let map, marker, currentTileLayer;
     let satelliteMode = false;
 
-    const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '© OpenStreetMap contributors',
-        maxZoom: 19
-    });
-
-    const satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-        attribution: '© Esri',
-        maxZoom: 19
-    });
+    const osmLayer = window.createAppOsmLayer();
+    const satelliteLayer = window.createAppSatelliteLayer();
 
     function initMap() {
         const latInput = document.getElementById(latInputId);

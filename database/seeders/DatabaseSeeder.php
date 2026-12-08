@@ -2,13 +2,7 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
-use App\Models\Paket;
-use App\Models\Penagih;
-use App\Models\Pelanggan;
-use App\Models\Pembayaran;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\Hash;
 
 class DatabaseSeeder extends Seeder
 {
@@ -17,20 +11,11 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // Create Admin User
-        // $admin = User::create([
-        //     'name' => 'Admin',
-        //     'email' => 'admin@wifi.com',
-        //     'password' => Hash::make('password'),
-        //     'role' => 'admin',
-        //     'aktif' => true,
-        // ]);
-
-        // Run essential seeders
         $this->call([
             RolePermissionSeeder::class,
             UserSeeder::class,
-            // CompanyProfileSeeder::class,
+            CompanyProfileSeeder::class,
+            PaketSeeder::class,
         ]);
     }
 }

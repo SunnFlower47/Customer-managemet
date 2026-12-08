@@ -10,6 +10,7 @@ use App\Http\Controllers\Web\PelangganController as WebPelangganController;
 use App\Http\Controllers\Web\PembayaranController as WebPembayaranController;
 use App\Http\Controllers\Web\UserController as WebUserController;
 use App\Http\Controllers\Web\AuditTrailController as WebAuditTrailController;
+use App\Http\Controllers\Web\PendapatanController as WebPendapatanController;
 use App\Http\Controllers\Web\PengeluaranController as WebPengeluaranController;
 use App\Http\Controllers\Web\LaporanController as WebLaporanController;
 use App\Http\Controllers\Web\SettingController as WebSettingController;
@@ -288,6 +289,33 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/run-smart-bills', [WebDashboardController::class, 'runSmartBills'])->name('run.smart.bills');
     });
 
+    // Pendapatans
+    Route::middleware(['permission:view-pendapatan'])->group(function () {
+        Route::get('/pendapatans', [WebPendapatanController::class, 'index'])->name('pendapatans.index');
+    });
+
+    Route::middleware(['permission:create-pendapatan'])->group(function () {
+        Route::get('/pendapatans/create', [WebPendapatanController::class, 'create'])->name('pendapatans.create');
+        Route::post('/pendapatans', [WebPendapatanController::class, 'store'])->name('pendapatans.store');
+    });
+
+    Route::middleware(['permission:export-pendapatan'])->group(function () {
+        Route::get('/pendapatans/export', [WebPendapatanController::class, 'export'])->name('pendapatans.export');
+    });
+
+    Route::middleware(['permission:view-pendapatan'])->group(function () {
+        Route::get('/pendapatans/{pendapatan}', [WebPendapatanController::class, 'show'])->name('pendapatans.show')->whereNumber('pendapatan');
+    });
+
+    Route::middleware(['permission:edit-pendapatan'])->group(function () {
+        Route::get('/pendapatans/{pendapatan}/edit', [WebPendapatanController::class, 'edit'])->name('pendapatans.edit')->whereNumber('pendapatan');
+        Route::put('/pendapatans/{pendapatan}', [WebPendapatanController::class, 'update'])->name('pendapatans.update')->whereNumber('pendapatan');
+    });
+
+    Route::middleware(['permission:delete-pendapatan'])->group(function () {
+        Route::delete('/pendapatans/{pendapatan}', [WebPendapatanController::class, 'destroy'])->name('pendapatans.destroy')->whereNumber('pendapatan');
+    });
+
     // Pengeluarans
     Route::middleware(['permission:view-pengeluaran'])->group(function () {
         Route::get('/pengeluarans', [WebPengeluaranController::class, 'index'])->name('pengeluarans.index');
@@ -298,21 +326,21 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/pengeluarans', [WebPengeluaranController::class, 'store'])->name('pengeluarans.store');
     });
 
+    Route::middleware(['permission:export-pengeluaran'])->group(function () {
+        Route::get('/pengeluarans/export', [WebPengeluaranController::class, 'export'])->name('pengeluarans.export');
+    });
+
     Route::middleware(['permission:view-pengeluaran'])->group(function () {
-        Route::get('/pengeluarans/{pengeluaran}', [WebPengeluaranController::class, 'show'])->name('pengeluarans.show');
+        Route::get('/pengeluarans/{pengeluaran}', [WebPengeluaranController::class, 'show'])->name('pengeluarans.show')->whereNumber('pengeluaran');
     });
 
     Route::middleware(['permission:edit-pengeluaran'])->group(function () {
-        Route::get('/pengeluarans/{pengeluaran}/edit', [WebPengeluaranController::class, 'edit'])->name('pengeluarans.edit');
-        Route::put('/pengeluarans/{pengeluaran}', [WebPengeluaranController::class, 'update'])->name('pengeluarans.update');
+        Route::get('/pengeluarans/{pengeluaran}/edit', [WebPengeluaranController::class, 'edit'])->name('pengeluarans.edit')->whereNumber('pengeluaran');
+        Route::put('/pengeluarans/{pengeluaran}', [WebPengeluaranController::class, 'update'])->name('pengeluarans.update')->whereNumber('pengeluaran');
     });
 
     Route::middleware(['permission:delete-pengeluaran'])->group(function () {
-        Route::delete('/pengeluarans/{pengeluaran}', [WebPengeluaranController::class, 'destroy'])->name('pengeluarans.destroy');
-    });
-
-    Route::middleware(['permission:export-pengeluaran'])->group(function () {
-        Route::get('/pengeluarans/export', [WebPengeluaranController::class, 'export'])->name('pengeluarans.export');
+        Route::delete('/pengeluarans/{pengeluaran}', [WebPengeluaranController::class, 'destroy'])->name('pengeluarans.destroy')->whereNumber('pengeluaran');
     });
 
     // Laporan
@@ -330,6 +358,7 @@ Route::middleware(['auth'])->group(function () {
 
     Route::middleware(['permission:view-laporan-laba-rugi'])->group(function () {
         Route::get('/laporan/laba-rugi', [WebLaporanController::class, 'labaRugi'])->name('laporan.laba-rugi');
+        Route::match(['get', 'post'], '/laporan/laba-rugi/export', [WebLaporanController::class, 'exportLabaRugiPdf'])->name('laporan.laba-rugi.export');
     });
 
     // Users
@@ -456,6 +485,8 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/odps/{odp}/edit', [OdpController::class, 'edit'])->name('odps.edit');
         Route::put('/odps/{odp}', [OdpController::class, 'update'])->name('odps.update');
         Route::delete('/odps/{odp}', [OdpController::class, 'destroy'])->name('odps.destroy');
+        Route::post('/odps/{odp}/attach-children', [OdpController::class, 'attachChildren'])->name('odps.attach-children');
+        Route::delete('/odps/{odp}/detach-child/{childOdp}', [OdpController::class, 'detachChild'])->name('odps.detach-child');
     });
 
     Route::middleware(['permission:view-odp'])->group(function () {
@@ -470,6 +501,11 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/odcs/{odc}/edit', [OdcController::class, 'edit'])->name('odcs.edit');
         Route::put('/odcs/{odc}', [OdcController::class, 'update'])->name('odcs.update');
         Route::delete('/odcs/{odc}', [OdcController::class, 'destroy'])->name('odcs.destroy');
+    });
+
+    Route::middleware(['permission:manage-odc|manage-odp'])->group(function () {
+        Route::post('/odcs/{odc}/attach-odps', [OdcController::class, 'attachOdps'])->name('odcs.attach-odps');
+        Route::delete('/odcs/{odc}/detach-odp/{odp}', [OdcController::class, 'detachOdp'])->name('odcs.detach-odp');
     });
 
     Route::middleware(['permission:view-odc'])->group(function () {

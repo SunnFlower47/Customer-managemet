@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Auth;
 use Carbon\Carbon;
 use Barryvdh\DomPDF\Facade\Pdf;
 use App\Exports\PembayaranExport;
+use App\Services\LargePdfExportService;
 use Maatwebsite\Excel\Facades\Excel;
 
 class PembayaranController extends BaseController
@@ -191,48 +192,102 @@ class PembayaranController extends BaseController
     }
 
     /**
-     * Export pembayarans to PDF
+     * Export pembayarans to PDF (auto-splits into ZIP of batched PDFs for thousands of rows)
      */
-    public function export(Request $request)
+    public function export(Request $request, LargePdfExportService $pdfExportService)
     {
-        $query = Pembayaran::with(['pelanggan:id,nama,pppoe', 'penagih:id,nama']);
+        $query = Pembayaran::query();
+        $this->applyListingFilters($query, $request);
 
-        // Filter by status
-        if ($request->filled('status')) {
-            $query->where('status', $request->status);
-        }
+        $totalCount = (clone $query)->count();
+        $agg = (clone $query)
+            ->selectRaw("
+                SUM(CASE WHEN status = 'lunas' THEN 1 ELSE 0 END) as lunas_count,
+                SUM(CASE WHEN status != 'lunas' THEN 1 ELSE 0 END) as belum_count,
+                COALESCE(SUM(jumlah), 0) as total_nilai
+            ")
+            ->first();
 
-        // Filter by month/year
-        if ($request->filled('bulan')) {
-            $query->where('bulan_tagihan', $request->bulan);
-        }
-        if ($request->filled('tahun')) {
-            $query->where('tahun_tagihan', $request->tahun);
-        }
-
-        // Filter by penagih (for all roles)
-        if ($request->filled('penagih_id')) {
-            $query->where('penagih_id', $request->penagih_id);
-        } elseif (Auth::user()->role === 'penagih') {
-            // Auto-filter for penagih role
-            $query->where('penagih_id', Auth::user()->penagih->id);
-        }
-
-        $pembayarans = $query->orderBy('created_at', 'desc')->get();
-
-        // Get filter info for PDF
-        $filters = [
-            'status' => $request->status,
-            'bulan' => $request->bulan,
-            'tahun' => $request->tahun,
-            'penagih_id' => $request->penagih_id,
+        $globalSummary = [
+            'total_count'      => $totalCount,
+            'lunas_count'      => (int) ($agg->lunas_count ?? 0),
+            'belum_count'      => (int) ($agg->belum_count ?? 0),
+            'total_nilai'      => (float) ($agg->total_nilai ?? 0),
         ];
 
-        $pdf = Pdf::loadView('pembayarans.pdf', compact('pembayarans', 'filters'));
-        $pdf->setPaper('A4', 'landscape');
+        $filters = [
+            'status'     => $request->input('filter_status', $request->input('status')),
+            'bulan'      => $request->bulan,
+            'tahun'      => $request->tahun,
+            'penagih_id' => $request->penagih_id,
+            'paket_id'   => $request->paket_id,
+            'search'     => $request->search,
+        ];
 
-        $filename = 'pembayarans_' . date('Y-m-d_H-i-s') . '.pdf';
-        return $pdf->download($filename);
+        $companyProfile = \App\Models\CompanyProfile::first();
+        $printedBy = Auth::user()?->name ?? 'System';
+
+        $query->select([
+                'id', 'pelanggan_id', 'penagih_id', 'nama_penagih',
+                'bulan_tagihan', 'tahun_tagihan', 'jumlah', 'status', 'tanggal_bayar', 'created_at',
+            ])
+            ->with(['pelanggan:id,nama,pppoe', 'penagih:id,nama'])
+            ->orderBy('created_at', 'desc')
+            ->orderBy('id', 'desc');
+
+        $baseFilename = 'pembayarans_' . date('Y-m-d_H-i-s');
+
+        return $pdfExportService->export(
+            $query,
+            'pembayarans.pdf',
+            fn ($pembayarans, $batchMeta) => [
+                'pembayarans'    => $pembayarans,
+                'filters'        => $filters,
+                'batchMeta'      => $batchMeta,
+                'globalSummary'  => $globalSummary,
+                'companyProfile' => $companyProfile,
+                'printedBy'      => $printedBy,
+            ],
+            $baseFilename,
+            $totalCount,
+            [
+                'paper'        => 'A4',
+                'orientation'  => 'landscape',
+                'single_limit' => 1000,
+                'chunk_size'   => 500,
+                'zip_limit'    => 2500,
+                'print_stream' => [
+                    'title'    => ($companyProfile->official_name ?? 'BCM') . ' - Laporan Data Pembayaran',
+                    'subtitle' => 'Data pembayaran pelanggan WiFi',
+                    'headers'  => ['No', 'Pelanggan', 'PPPoE', 'Penagih', 'Periode', 'Jumlah', 'Status', 'Tanggal Bayar'],
+                    'row_mapper' => function ($p, $no) {
+                        $b = (int) ($p->bulan_tagihan ?? 0);
+                        $periode = ($b >= 1 && $b <= 12)
+                            ? \Carbon\Carbon::create(null, $b, 1)->format('M') . ' ' . ($p->tahun_tagihan ?? '')
+                            : '-';
+                        return [
+                            $no,
+                            $p->pelanggan?->nama ?? '-',
+                            $p->pelanggan?->pppoe ?? '-',
+                            $p->penagih?->nama ?? ($p->nama_penagih ?? 'Belum ada penagih'),
+                            $periode,
+                            'Rp ' . number_format((float) $p->jumlah, 0, ',', '.'),
+                            $p->status === 'lunas' ? 'Lunas' : 'Belum Bayar',
+                            $p->tanggal_bayar ? \Carbon\Carbon::parse($p->tanggal_bayar)->format('d/m/Y H:i') : '-',
+                        ];
+                    },
+                    'summary_items' => [
+                        'Total Data'        => number_format($globalSummary['total_count'], 0, ',', '.'),
+                        'Total Lunas'       => number_format($globalSummary['lunas_count'], 0, ',', '.'),
+                        'Total Belum Bayar' => number_format($globalSummary['belum_count'], 0, ',', '.'),
+                        'Grand Total Nilai' => 'Rp ' . number_format($globalSummary['total_nilai'], 0, ',', '.'),
+                    ],
+                    'excel_url' => route('pembayarans.export.excel', $request->query()),
+                    'csv_url'   => route('pembayarans.export.csv', $request->query()),
+                    'back_url'  => route('pembayarans.index', $request->query()),
+                ],
+            ]
+        );
     }
 
     /**
@@ -508,43 +563,23 @@ class PembayaranController extends BaseController
     }
 
     /**
-     * Export pembayarans to CSV
+     * Export pembayarans to CSV (streamed in chunks for thousands of records)
      */
     public function exportCsv(Request $request)
     {
-        $query = Pembayaran::with(['pelanggan', 'penagih']);
-
-        // Apply same filters as index
-        if (Auth::user()->role === 'penagih') {
-            $penagihId = Penagih::where('user_id', Auth::id())->value('id');
-            if ($penagihId) {
-                $query->where('penagih_id', $penagihId);
-            }
-        }
-
-        if ($request->filled('status')) {
-            $query->where('status', $request->status);
-        }
-        if ($request->filled('bulan')) {
-            $query->where('bulan_tagihan', $request->bulan);
-        }
-        if ($request->filled('tahun')) {
-            $query->where('tahun_tagihan', $request->tahun);
-        }
-
-        $pembayarans = $query->get();
+        $query = Pembayaran::with(['pelanggan:id,nama,pppoe', 'penagih:id,nama']);
+        $this->applyListingFilters($query, $request);
+        $query->orderBy('created_at', 'desc')->orderBy('id', 'desc');
 
         $filename = 'pembayarans_' . date('Y-m-d_H-i-s') . '.csv';
 
-        $headers = [
-            'Content-Type' => 'text/csv',
-            'Content-Disposition' => 'attachment; filename="' . $filename . '"',
-        ];
-
-        $callback = function() use ($pembayarans) {
+        return response()->streamDownload(function () use ($query) {
+            @set_time_limit(300);
             $file = fopen('php://output', 'w');
 
-            // CSV headers
+            // UTF-8 BOM for proper Excel rendering
+            fwrite($file, "\xEF\xBB\xBF");
+
             fputcsv($file, [
                 'ID',
                 'Nama Pelanggan',
@@ -556,66 +591,53 @@ class PembayaranController extends BaseController
                 'Status',
                 'Tanggal Bayar',
                 'Keterangan',
-                'Dibuat'
+                'Dibuat',
             ]);
 
-            foreach ($pembayarans as $pembayaran) {
-                fputcsv($file, [
-                    $pembayaran->id,
-                    $pembayaran->pelanggan->nama,
-                    $pembayaran->pelanggan->pppoe,
-                    $pembayaran->penagih->nama,
-                    $pembayaran->bulan_tagihan,
-                    $pembayaran->tahun_tagihan,
-                    $pembayaran->jumlah,
-                    $pembayaran->status,
-                    $pembayaran->tanggal_bayar ? $pembayaran->tanggal_bayar->format('Y-m-d H:i:s') : '',
-                    $pembayaran->keterangan,
-                    $pembayaran->created_at->format('Y-m-d H:i:s')
-                ]);
-            }
+            $query->chunk(500, function ($pembayarans) use ($file) {
+                foreach ($pembayarans as $pembayaran) {
+                    fputcsv($file, [
+                        $pembayaran->id,
+                        $pembayaran->pelanggan?->nama ?? '-',
+                        $pembayaran->pelanggan?->pppoe ?? '-',
+                        $pembayaran->penagih?->nama ?? ($pembayaran->nama_penagih ?? '-'),
+                        $pembayaran->bulan_tagihan,
+                        $pembayaran->tahun_tagihan,
+                        $pembayaran->jumlah,
+                        $pembayaran->status,
+                        $pembayaran->tanggal_bayar ? $pembayaran->tanggal_bayar->format('Y-m-d H:i:s') : '',
+                        $pembayaran->keterangan ?? '',
+                        $pembayaran->created_at ? $pembayaran->created_at->format('Y-m-d H:i:s') : '',
+                    ]);
+                }
+
+                if (ob_get_level() > 0 && ob_get_length() > 0) {
+                    ob_flush();
+                }
+                flush();
+            });
 
             fclose($file);
-        };
-
-        return response()->stream($callback, 200, $headers);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
     }
 
     /**
-     * Export pembayarans to Excel
+     * Export pembayarans to Excel (chunked FromQuery for thousands of records)
      */
     public function exportExcel(Request $request)
     {
-        $query = Pembayaran::with(['pelanggan', 'penagih']);
+        @set_time_limit(300);
+        @ini_set('memory_limit', '512M');
 
-        // Apply same filters as index
-        if (Auth::user()->role === 'penagih') {
-            $penagihId = Penagih::where('user_id', Auth::id())->value('id');
-            if ($penagihId) {
-                $query->where('penagih_id', $penagihId);
-            }
-        }
-
-        if ($request->filled('status')) {
-            $query->where('status', $request->status);
-        }
-        if ($request->filled('bulan')) {
-            $query->where('bulan_tagihan', $request->bulan);
-        }
-        if ($request->filled('tahun')) {
-            $query->where('tahun_tagihan', $request->tahun);
-        }
-
-        // Filter by penagih (for all roles)
-        if ($request->filled('penagih_id')) {
-            $query->where('penagih_id', $request->penagih_id);
-        }
-
-        $pembayarans = $query->orderBy('created_at', 'desc')->get();
+        $query = Pembayaran::with(['pelanggan:id,nama,pppoe,no_hp,alamat', 'penagih:id,nama']);
+        $this->applyListingFilters($query, $request);
+        $query->orderBy('created_at', 'desc')->orderBy('id', 'desc');
 
         $filename = 'pembayarans_' . date('Y-m-d_H-i-s') . '.xlsx';
 
-        return Excel::download(new PembayaranExport($pembayarans), $filename);
+        return Excel::download(new PembayaranExport($query), $filename);
     }
 
     /**

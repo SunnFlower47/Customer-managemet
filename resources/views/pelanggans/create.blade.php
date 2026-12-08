@@ -265,6 +265,9 @@
                     </label>
                     <select name="odp_id"
                             id="odp_id"
+                            data-searchable="true"
+                            data-accent="purple"
+                            data-search-placeholder="Cari kode atau nama ODP..."
                             class="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-sm font-medium bg-gray-50 focus:bg-white @error('odp_id') border-red-500 @enderror">
                         <option value="">Pilih ODP (Opsional)</option>
                         @foreach(\App\Models\Odp::active()->orderBy('nama')->get() as $odp)

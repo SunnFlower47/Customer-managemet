@@ -26,6 +26,39 @@
         </div>
     </div>
 
+    @if ($errors && $errors->any())
+        <div class="app-card bg-red-50 border border-red-200">
+            <div class="flex gap-3">
+                <div class="flex-shrink-0">
+                    <i class="fas fa-exclamation-circle text-red-400"></i>
+                </div>
+                <div>
+                    <h3 class="text-sm font-semibold text-red-800">Terdapat kesalahan:</h3>
+                    <div class="mt-2 text-xs text-red-700">
+                        <ul class="list-disc list-inside space-y-1">
+                            @foreach ($errors->all() as $error)
+                                <li>{{ $error }}</li>
+                            @endforeach
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    @if (session('error'))
+        <div class="app-card bg-red-50 border border-red-200">
+            <div class="flex gap-3">
+                <div class="flex-shrink-0">
+                    <i class="fas fa-exclamation-circle text-red-400"></i>
+                </div>
+                <div>
+                    <p class="text-sm text-red-700">{{ session('error') }}</p>
+                </div>
+            </div>
+        </div>
+    @endif
+
     <form method="POST" action="{{ route('penagihs.update', $penagih) }}" class="space-y-6">
         @csrf
         @method('PUT')
@@ -131,6 +164,73 @@
                 </div>
             </div>
         </div>
+        @else
+        <div class="app-card space-y-5">
+            <div>
+                <p class="text-xs uppercase tracking-wide text-purple-500 font-semibold">Akun User</p>
+                <h2 class="text-base font-semibold text-gray-900">Buat akun login (opsional)</h2>
+            </div>
+
+            <div class="bg-gradient-to-r from-purple-50 to-indigo-50 border border-purple-100 rounded-xl px-4 py-3 flex items-start gap-3">
+                <input type="checkbox"
+                       name="create_user_account"
+                       id="create_user_account"
+                       value="1"
+                       {{ old('create_user_account') ? 'checked' : '' }}
+                       class="mt-1 h-4 w-4 text-purple-600 focus:ring-purple-500 border-gray-300 rounded"
+                       onchange="toggleUserAccountFields()">
+                <label for="create_user_account" class="text-sm font-semibold text-gray-700 cursor-pointer">
+                    Buat Akun User untuk Penagih
+                    <span class="block text-xs font-normal text-gray-500 mt-1">Centang untuk membuat akun login yang terhubung dengan penagih ini</span>
+                </label>
+            </div>
+
+            <div id="user-account-fields" class="grid grid-cols-1 md:grid-cols-2 gap-4 {{ old('create_user_account') ? '' : 'hidden' }}">
+                <div>
+                    <label for="user_name" class="block text-sm font-semibold text-gray-700 mb-2">
+                        <i class="fas fa-user mr-2 text-purple-500"></i>Username
+                    </label>
+                    <input type="text"
+                           name="user_name"
+                           id="user_name"
+                           value="{{ old('user_name', $penagih->nama) }}"
+                           class="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-sm font-medium bg-gray-50 focus:bg-white @error('user_name') border-red-500 @enderror"
+                           placeholder="Masukkan username">
+                    @error('user_name')
+                        <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <div>
+                    <label for="user_email" class="block text-sm font-semibold text-gray-700 mb-2">
+                        <i class="fas fa-envelope mr-2 text-purple-500"></i>Email User
+                    </label>
+                    <input type="email"
+                           name="user_email"
+                           id="user_email"
+                           value="{{ old('user_email', $penagih->email) }}"
+                           class="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-sm font-medium bg-gray-50 focus:bg-white @error('user_email') border-red-500 @enderror"
+                           placeholder="Masukkan email untuk login">
+                    @error('user_email')
+                        <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <div class="md:col-span-2">
+                    <label for="user_password" class="block text-sm font-semibold text-gray-700 mb-2">
+                        <i class="fas fa-lock mr-2 text-purple-500"></i>Password
+                    </label>
+                    <input type="password"
+                           name="user_password"
+                           id="user_password"
+                           class="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-sm font-medium bg-gray-50 focus:bg-white @error('user_password') border-red-500 @enderror"
+                           placeholder="Masukkan password (min. 6 karakter)">
+                    @error('user_password')
+                        <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+                    @enderror
+                </div>
+            </div>
+        </div>
         @endif
 
         <div class="app-card">
@@ -160,4 +260,20 @@
         </div>
     </form>
 </div>
+
+@if(!$penagih->user)
+@push('scripts')
+<script>
+function toggleUserAccountFields() {
+    const checkbox = document.getElementById('create_user_account');
+    const fields = document.getElementById('user-account-fields');
+    if (checkbox.checked) {
+        fields.classList.remove('hidden');
+    } else {
+        fields.classList.add('hidden');
+    }
+}
+</script>
+@endpush
+@endif
 @endsection

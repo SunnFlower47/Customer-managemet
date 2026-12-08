@@ -147,6 +147,10 @@
                 </label>
                 <select name="odc_id"
                         id="filter-odc"
+                        data-searchable="true"
+                        data-size="sm"
+                        data-accent="green"
+                        data-search-placeholder="Cari kode atau nama ODC..."
                         class="w-full px-3 py-2.5 text-sm border border-gray-200 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500">
                     <option value="">Semua ODC</option>
                     @foreach($allOdcs as $odc)
@@ -160,6 +164,10 @@
                 </label>
                 <select name="odp_id"
                         id="filter-odp"
+                        data-searchable="true"
+                        data-size="sm"
+                        data-accent="green"
+                        data-search-placeholder="Cari kode atau nama ODP..."
                         class="w-full px-3 py-2.5 text-sm border border-gray-200 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500">
                     <option value="">Semua ODP</option>
                     @foreach($allOdps as $odp)
@@ -250,6 +258,16 @@
                             <span>Mode Satelit</span>
                         </label>
                     </div>
+                    <div class="mt-3 pt-3 border-t border-gray-200">
+                        <label for="map-icon-style" class="block text-xs font-semibold text-gray-700 mb-1.5">
+                            <i class="fas fa-map-pin text-orange-500 mr-1"></i>Gaya Ikon Peta
+                        </label>
+                        <select id="map-icon-style" class="w-full px-2.5 py-1.5 text-xs font-medium border border-gray-200 rounded-lg bg-gray-50 focus:ring-2 focus:ring-blue-500">
+                            <option value="ftth">Pin FTTH (Custom)</option>
+                            <option value="node">Node Fiber (Pembanding)</option>
+                            <option value="classic">Bulat Klasik</option>
+                        </select>
+                    </div>
                 </div>
             </div>
         </div>
@@ -258,16 +276,24 @@
         <div class="map-legend">
             <p class="text-xs font-semibold text-gray-700 mb-2">Legenda</p>
             <div class="legend-item">
-                <div class="legend-icon" style="background: #4f46e5;"></div>
+                <div id="legend-icon-odc" class="flex items-center justify-center w-5 h-5"></div>
                 <span>ODC</span>
             </div>
             <div class="legend-item">
-                <div class="legend-icon" style="background: #9333ea;"></div>
+                <div id="legend-icon-odp" class="flex items-center justify-center w-5 h-5"></div>
                 <span>ODP</span>
             </div>
             <div class="legend-item">
-                <div class="legend-icon" style="background: #10b981;"></div>
-                <span>Pelanggan</span>
+                <div id="legend-icon-pelanggan" class="flex items-center justify-center w-5 h-5"></div>
+                <span>Pelanggan Aktif</span>
+            </div>
+            <div class="legend-item">
+                <div id="legend-icon-isolir" class="flex items-center justify-center w-5 h-5"></div>
+                <span>Isolir</span>
+            </div>
+            <div class="legend-item">
+                <div id="legend-icon-offline" class="flex items-center justify-center w-5 h-5"></div>
+                <span>Nonaktif</span>
             </div>
             <div class="legend-item">
                 <div style="width: 20px; height: 3px; background: #6366f1; border-radius: 2px; margin-right: 8px; opacity: 0.7;"></div>
@@ -285,49 +311,157 @@
     </div>
 
     <!-- Statistics -->
-    <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <div class="app-card">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-xs text-gray-500 font-semibold">Total ODP</p>
-                    <p class="text-2xl font-bold text-gray-900">{{ $odps->count() }}</p>
+    @php
+        $hasActiveFilter = request()->filled('odc_id') || request()->filled('odp_id') || request()->filled('penagih_id') || request()->filled('status');
+        $statusCards = [
+            [
+                'key' => 'aktif',
+                'label' => 'Pelanggan Aktif',
+                'icon' => 'fa-user-check',
+                'bg' => 'bg-emerald-50 border-emerald-100',
+                'iconBg' => 'bg-emerald-100 text-emerald-600',
+                'valueColor' => 'text-emerald-700',
+            ],
+            [
+                'key' => 'bayar_double',
+                'label' => 'Bayar Double',
+                'icon' => 'fa-layer-group',
+                'bg' => 'bg-blue-50 border-blue-100',
+                'iconBg' => 'bg-blue-100 text-blue-600',
+                'valueColor' => 'text-blue-700',
+            ],
+            [
+                'key' => 'isolir',
+                'label' => 'Pelanggan Isolir',
+                'icon' => 'fa-ban',
+                'bg' => 'bg-amber-50 border-amber-100',
+                'iconBg' => 'bg-amber-100 text-amber-600',
+                'valueColor' => 'text-amber-700',
+            ],
+            [
+                'key' => 'nonaktif',
+                'label' => 'Pelanggan Nonaktif',
+                'icon' => 'fa-user-slash',
+                'bg' => 'bg-slate-50 border-slate-200',
+                'iconBg' => 'bg-slate-200 text-slate-600',
+                'valueColor' => 'text-slate-700',
+            ],
+        ];
+    @endphp
+
+    <div class="space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+                <h2 class="text-sm font-bold text-gray-900">Ringkasan Pelanggan, Koordinat &amp; Infrastruktur</h2>
+                <p class="text-xs text-gray-500">
+                    Menampilkan total keseluruhan pelanggan termasuk yang sudah maupun belum memiliki titik koordinat di peta.
+                </p>
+            </div>
+            @if($hasActiveFilter)
+            <span class="inline-flex items-center px-3 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                <i class="fas fa-filter mr-1.5"></i>Angka mengikuti filter aktif
+            </span>
+            @endif
+        </div>
+
+        <!-- Ringkasan Utama -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="app-card">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <p class="text-xs text-gray-500 font-semibold">Total Pelanggan</p>
+                        <p class="text-2xl font-bold text-gray-900 mt-1">{{ number_format($mappingStats['total_pelanggan']) }}</p>
+                        <p class="text-[11px] text-gray-500 mt-1">
+                            Aktif + Bayar Double: <span class="font-semibold text-gray-700">{{ number_format($mappingStats['aktif_operasional']) }}</span>
+                        </p>
+                    </div>
+                    <div class="h-12 w-12 bg-indigo-50 rounded-xl flex items-center justify-center flex-shrink-0">
+                        <i class="fas fa-users text-indigo-600"></i>
+                    </div>
                 </div>
-                <div class="h-12 w-12 bg-purple-50 rounded-xl flex items-center justify-center">
-                    <i class="fas fa-map-marker-alt text-purple-600"></i>
+            </div>
+
+            <div class="app-card">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <p class="text-xs text-gray-500 font-semibold">Sudah Punya Koordinat</p>
+                        <p class="text-2xl font-bold text-emerald-700 mt-1">{{ number_format($mappingStats['dengan_koordinat']) }}</p>
+                        <p class="text-[11px] text-gray-500 mt-1">
+                            {{ $mappingStats['mapped_percent'] }}% sudah tampil di peta
+                        </p>
+                    </div>
+                    <div class="h-12 w-12 bg-emerald-50 rounded-xl flex items-center justify-center flex-shrink-0">
+                        <i class="fas fa-map-pin text-emerald-600"></i>
+                    </div>
+                </div>
+            </div>
+
+            <div class="app-card">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <p class="text-xs text-gray-500 font-semibold">Belum Punya Koordinat</p>
+                        <p class="text-2xl font-bold text-rose-600 mt-1">{{ number_format($mappingStats['belum_koordinat']) }}</p>
+                        <p class="text-[11px] text-gray-500 mt-1">
+                            Belum muncul di peta
+                            @can('edit-pelanggan')
+                                @if($mappingStats['belum_koordinat'] > 0)
+                                    &bull; <button type="button" onclick="openAddLocationModal()" class="text-blue-600 hover:underline font-semibold">Tandai</button>
+                                @endif
+                            @endcan
+                        </p>
+                    </div>
+                    <div class="h-12 w-12 bg-rose-50 rounded-xl flex items-center justify-center flex-shrink-0">
+                        <i class="fas fa-location-crosshairs text-rose-600"></i>
+                    </div>
+                </div>
+            </div>
+
+            <div class="app-card">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <p class="text-xs text-gray-500 font-semibold">Total ODP &amp; ODC</p>
+                        <p class="text-2xl font-bold text-gray-900 mt-1">{{ number_format($mappingStats['total_odp']) }} <span class="text-sm font-semibold text-gray-500">ODP</span></p>
+                        <p class="text-[11px] text-gray-500 mt-1">
+                            Aktif: <span class="font-semibold text-emerald-700">{{ $mappingStats['odp_aktif'] }}</span>
+                            &bull; Penuh: <span class="font-semibold text-amber-700">{{ $mappingStats['odp_penuh'] }}</span>
+                            &bull; Nonaktif: <span class="font-semibold text-gray-700">{{ $mappingStats['odp_nonaktif'] }}</span>
+                            &bull; ODC: <span class="font-semibold text-red-600">{{ $mappingStats['total_odc'] }}</span>
+                        </p>
+                    </div>
+                    <div class="h-12 w-12 bg-purple-50 rounded-xl flex items-center justify-center flex-shrink-0">
+                        <i class="fas fa-map-marker-alt text-purple-600"></i>
+                    </div>
                 </div>
             </div>
         </div>
+
+        <!-- Rincian Status Pelanggan -->
         <div class="app-card">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-xs text-gray-500 font-semibold">Pelanggan dengan Koordinat</p>
-                    <p class="text-2xl font-bold text-gray-900">{{ $pelanggans->count() }}</p>
-                </div>
-                <div class="h-12 w-12 bg-green-50 rounded-xl flex items-center justify-center">
-                    <i class="fas fa-users text-green-600"></i>
-                </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <p class="text-xs uppercase tracking-wide text-indigo-600 font-semibold">Rincian Status Pelanggan</p>
+                <p class="text-[11px] text-gray-500">
+                    Total rincian = Aktif + Bayar Double + Isolir + Nonaktif ({{ number_format($mappingStats['total_pelanggan']) }})
+                </p>
             </div>
-        </div>
-        <div class="app-card">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-xs text-gray-500 font-semibold">Pelanggan Aktif</p>
-                    <p class="text-2xl font-bold text-gray-900">{{ $pelanggans->where('status', 'aktif')->count() }}</p>
-                </div>
-                <div class="h-12 w-12 bg-blue-50 rounded-xl flex items-center justify-center">
-                    <i class="fas fa-user-check text-blue-600"></i>
-                </div>
-            </div>
-        </div>
-        <div class="app-card">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-xs text-gray-500 font-semibold">ODP Aktif</p>
-                    <p class="text-2xl font-bold text-gray-900">{{ $odps->where('status', 'aktif')->count() }}</p>
-                </div>
-                <div class="h-12 w-12 bg-emerald-50 rounded-xl flex items-center justify-center">
-                    <i class="fas fa-check-circle text-emerald-600"></i>
-                </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                @foreach($statusCards as $card)
+                    @php
+                        $stat = $mappingStats['statuses'][$card['key']];
+                    @endphp
+                    <div class="rounded-xl border p-3.5 {{ $card['bg'] }}">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-semibold text-gray-700">{{ $card['label'] }}</span>
+                            <span class="w-7 h-7 rounded-lg flex items-center justify-center text-xs {{ $card['iconBg'] }}">
+                                <i class="fas {{ $card['icon'] }}"></i>
+                            </span>
+                        </div>
+                        <p class="text-xl font-bold mt-1.5 {{ $card['valueColor'] }}">{{ number_format($stat['total']) }}</p>
+                        <div class="mt-2 pt-2 border-t border-black/5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-600">
+                            <span><i class="fas fa-map-pin text-emerald-600 mr-1"></i>Di peta: <strong>{{ number_format($stat['mapped']) }}</strong></span>
+                            <span><i class="fas fa-circle-question text-rose-500 mr-1"></i>Belum titik: <strong>{{ number_format($stat['unmapped']) }}</strong></span>
+                        </div>
+                    </div>
+                @endforeach
             </div>
         </div>
     </div>
@@ -410,6 +544,9 @@
                     <i class="fas fa-map-marker-alt mr-2 text-purple-500"></i>Pilih ODP Terkait
                 </label>
                 <select id="modal-odp-id"
+                        data-searchable="true"
+                        data-accent="purple"
+                        data-search-placeholder="Cari kode atau nama ODP..."
                         class="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-sm">
                     <option value="">Pilih ODP (Opsional)</option>
                     @foreach($allOdps as $odp)
@@ -438,6 +575,7 @@
 @push('scripts')
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+@include('partials.leaflet-layers')
 <script>
     let map, odcLayer, odpLayer, pelangganLayer, connectionLayer, pelangganConnectionLayer, odpConnectionLayer, locationPickerMap, locationPickerMarker;
     let selectedPelangganId = null;
@@ -446,15 +584,8 @@
     let satelliteMode = false;
 
     // Tile layer helpers
-    const createOsmLayer = () => L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '© OpenStreetMap contributors',
-        maxZoom: 19
-    });
-
-    const createSatelliteLayer = () => L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-        attribution: '© Esri',
-        maxZoom: 19
-    });
+    const createOsmLayer = () => window.createAppOsmLayer();
+    const createSatelliteLayer = () => window.createAppSatelliteLayer();
 
     const mainOsmLayer = createOsmLayer();
     const mainSatelliteLayer = createSatelliteLayer();
@@ -545,6 +676,38 @@
             currentTileLayer = satelliteMode ? mainSatelliteLayer : mainOsmLayer;
             currentTileLayer.addTo(map);
         });
+
+        // Icon style switcher (Pin FTTH vs Node Fiber vs Klasik)
+        function updateLegendIcons(style) {
+            const swatches = window.getMapLegendSwatches(style);
+            const mapIds = {
+                'legend-icon-odc': swatches.odc,
+                'legend-icon-odp': swatches.odp,
+                'legend-icon-pelanggan': swatches.pelanggan,
+                'legend-icon-isolir': swatches.pelangganIsolir,
+                'legend-icon-offline': swatches.pelangganOffline
+            };
+            Object.entries(mapIds).forEach(([elId, html]) => {
+                const el = document.getElementById(elId);
+                if (el) el.innerHTML = html;
+            });
+        }
+
+        const iconStyleSelect = document.getElementById('map-icon-style');
+        if (iconStyleSelect) {
+            const savedStyle = window.getMapIconStyle();
+            iconStyleSelect.value = savedStyle;
+            updateLegendIcons(savedStyle);
+
+            iconStyleSelect.addEventListener('change', function(e) {
+                const chosen = e.target.value;
+                window.setMapIconStyle(chosen);
+                updateLegendIcons(chosen);
+                loadOdcMarkers();
+                loadODPMarkers();
+                loadPelangganMarkers();
+            });
+        }
     }
 
     // Load ODC markers
@@ -553,12 +716,7 @@
 
         @foreach($odcs as $odc)
         @if($odc->latitude && $odc->longitude)
-        const odcIcon{{ $odc->id }} = L.divIcon({
-            className: 'odc-marker',
-            html: '<div style="background: #4f46e5; width: 34px; height: 34px; border-radius: 50%; border: 3px solid white; box-shadow: 0 2px 8px rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center;"><i class="fas fa-project-diagram" style="color: white; font-size: 14px;"></i></div>',
-            iconSize: [34, 34],
-            iconAnchor: [17, 17]
-        });
+        const odcIcon{{ $odc->id }} = window.getMapMarkerIcon('odc', @json($odc->status ?? 'aktif'));
 
         const odcMarker{{ $odc->id }} = L.marker([{{ $odc->latitude }}, {{ $odc->longitude }}], { icon: odcIcon{{ $odc->id }} })
             .addTo(odcLayer)
@@ -599,12 +757,7 @@
         odpLayer.clearLayers();
 
         @foreach($odps as $odp)
-        const odpIcon{{ $odp->id }} = L.divIcon({
-            className: 'odp-marker',
-            html: '<div style="background: #9333ea; width: 30px; height: 30px; border-radius: 50%; border: 3px solid white; box-shadow: 0 2px 8px rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center;"><i class="fas fa-map-marker-alt" style="color: white; font-size: 14px;"></i></div>',
-            iconSize: [30, 30],
-            iconAnchor: [15, 15]
-        });
+        const odpIcon{{ $odp->id }} = window.getMapMarkerIcon('odp', @json($odp->status ?? 'aktif'));
 
         const odpMarker{{ $odp->id }} = L.marker([{{ $odp->latitude }}, {{ $odp->longitude }}], { icon: odpIcon{{ $odp->id }} })
             .addTo(odpLayer)
@@ -649,12 +802,7 @@
         pelangganLayer.clearLayers();
 
         @foreach($pelanggans as $pelanggan)
-        const pelangganIcon{{ $pelanggan->id }} = L.divIcon({
-            className: 'pelanggan-marker',
-            html: '<div style="background: #10b981; width: 20px; height: 20px; border-radius: 50%; border: 2px solid white; box-shadow: 0 2px 6px rgba(0,0,0,0.3);"></div>',
-            iconSize: [20, 20],
-            iconAnchor: [10, 10]
-        });
+        const pelangganIcon{{ $pelanggan->id }} = window.getMapMarkerIcon('pelanggan', @json($pelanggan->status ?? 'aktif'));
 
         L.marker([{{ $pelanggan->latitude }}, {{ $pelanggan->longitude }}], { icon: pelangganIcon{{ $pelanggan->id }} })
             .addTo(pelangganLayer)
@@ -903,8 +1051,10 @@
         }
 
         // Set ODP if available
-        if (pelanggan.odp_id) {
-            document.getElementById('modal-odp-id').value = pelanggan.odp_id;
+        const modalOdpSelect = document.getElementById('modal-odp-id');
+        if (modalOdpSelect) {
+            modalOdpSelect.value = pelanggan.odp_id || '';
+            window.syncSearchableSelect?.(modalOdpSelect);
         }
 
         updateSaveButton();
@@ -916,7 +1066,11 @@
         document.getElementById('selected-pelanggan-info').classList.add('hidden');
         document.getElementById('modal-latitude').value = '';
         document.getElementById('modal-longitude').value = '';
-        document.getElementById('modal-odp-id').value = '';
+        const modalOdpSelect = document.getElementById('modal-odp-id');
+        if (modalOdpSelect) {
+            modalOdpSelect.value = '';
+            window.syncSearchableSelect?.(modalOdpSelect);
+        }
         updateSaveButton();
     }
 

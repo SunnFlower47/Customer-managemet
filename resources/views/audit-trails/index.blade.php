@@ -18,6 +18,7 @@
             </div>
             <div class="page-header__actions">
                 <a href="{{ route('audit-trails.export', request()->query()) }}"
+                   onclick="return handleExportDownload(event, this, 'CSV')"
                    class="inline-flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-green-600 to-green-700 text-white rounded-xl hover:shadow-lg transition text-sm font-semibold">
                     <i class="fas fa-file-csv"></i>
                     <span class="hidden sm:inline">Export CSV</span>

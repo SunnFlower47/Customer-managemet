@@ -108,7 +108,8 @@ class Odp extends Model
     {
         $portTerpakai = $this->calculatePortTerpakai();
         if ($this->port_terpakai != $portTerpakai) {
-            $this->update(['port_terpakai' => $portTerpakai]);
+            $this->updateQuietly(['port_terpakai' => $portTerpakai]);
+            $this->port_terpakai = $portTerpakai;
         }
         // Auto-update status based on port usage
         $this->syncStatusBasedOnPorts();
@@ -117,24 +118,25 @@ class Odp extends Model
 
     /**
      * Auto-update status based on port usage
-     * Status becomes 'penuh' when port_terpakai >= kapasitas
+     * Status becomes 'penuh' when port_terpakai >= kapasitas (for kapasitas > 0)
      * Status becomes 'aktif' when port_terpakai < kapasitas and status is 'penuh'
      */
     public function syncStatusBasedOnPorts()
     {
-        $this->refresh(); // Refresh to get latest port_terpakai
-
         // Only update if status is 'aktif' or 'penuh' (don't change 'nonaktif')
         if (!in_array($this->status, ['aktif', 'penuh'])) {
             return;
         }
 
-        $isFull = $this->port_terpakai >= $this->kapasitas;
+        $isFull = ($this->kapasitas > 0 && $this->port_terpakai >= $this->kapasitas)
+            || ($this->kapasitas == 0 && $this->port_terpakai > 0);
 
         if ($isFull && $this->status !== 'penuh') {
-            $this->update(['status' => 'penuh']);
+            $this->updateQuietly(['status' => 'penuh']);
+            $this->status = 'penuh';
         } elseif (!$isFull && $this->status === 'penuh') {
-            $this->update(['status' => 'aktif']);
+            $this->updateQuietly(['status' => 'aktif']);
+            $this->status = 'aktif';
         }
     }
 
@@ -148,6 +150,51 @@ class Odp extends Model
             // Cascade to parent's parent if exists
             if ($this->parentOdp->parentOdp) {
                 $this->parentOdp->updateParentPortTerpakai();
+            }
+        }
+    }
+
+    /**
+     * Get all ancestor ODP IDs (including self optional) to prevent circular parent links.
+     */
+    public function getAncestorIds(bool $includeSelf = true): array
+    {
+        $ids = $includeSelf ? [$this->id] : [];
+        $current = $this;
+        $visited = [$this->id => true];
+
+        while ($current->parent_odp_id && !isset($visited[$current->parent_odp_id])) {
+            $visited[$current->parent_odp_id] = true;
+            $ids[] = $current->parent_odp_id;
+            $current = self::select('id', 'parent_odp_id')->find($current->parent_odp_id);
+            if (!$current) {
+                break;
+            }
+        }
+
+        return $ids;
+    }
+
+    /**
+     * Propagate odc_id change down to all child/descendant ODPs.
+     */
+    public function propagateOdcToDescendants(?int $odcId): void
+    {
+        $queue = [$this->id];
+        $visited = [$this->id => true];
+
+        while (!empty($queue)) {
+            $parentId = array_shift($queue);
+            $children = self::where('parent_odp_id', $parentId)->get(['id', 'odc_id']);
+            foreach ($children as $child) {
+                if (isset($visited[$child->id])) {
+                    continue;
+                }
+                $visited[$child->id] = true;
+                if ($child->odc_id !== $odcId) {
+                    $child->updateQuietly(['odc_id' => $odcId]);
+                }
+                $queue[] = $child->id;
             }
         }
     }

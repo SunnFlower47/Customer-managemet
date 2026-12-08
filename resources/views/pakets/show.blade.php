@@ -53,10 +53,37 @@
                         <dd class="text-sm font-semibold text-gray-900">{{ $paket->nama_paket }}</dd>
                     </div>
                     <div class="bg-gradient-to-r from-green-50 to-emerald-50 border border-green-100 rounded-xl px-4 py-3">
-                        <dt class="text-xs font-semibold text-green-700 uppercase tracking-wide mb-1">Harga</dt>
+                        <dt class="text-xs font-semibold text-green-700 uppercase tracking-wide mb-1">Total Harga</dt>
                         <dd class="text-xl font-bold text-green-900">Rp {{ number_format((float)$paket->harga, 0, ',', '.') }}</dd>
                     </div>
                 </dl>
+                @if((float)$paket->harga_dasar > 0)
+                <div class="bg-gray-50 border border-gray-100 rounded-xl px-4 py-3">
+                    <p class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Rincian Harga & Pajak</p>
+                    <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
+                        <div class="bg-white border border-gray-100 rounded-lg px-3 py-2">
+                            <span class="text-gray-500 block">Harga Dasar</span>
+                            <span class="font-bold text-gray-900">Rp {{ number_format((float)$paket->harga_dasar, 0, ',', '.') }}</span>
+                        </div>
+                        <div class="bg-white border border-gray-100 rounded-lg px-3 py-2">
+                            <span class="text-gray-500 block">PPN</span>
+                            <span class="font-bold text-blue-700">Rp {{ number_format((float)$paket->ppn_nominal, 0, ',', '.') }}</span>
+                        </div>
+                        <div class="bg-white border border-gray-100 rounded-lg px-3 py-2">
+                            <span class="text-gray-500 block">BHP</span>
+                            <span class="font-bold text-indigo-700">Rp {{ number_format((float)$paket->bhp_nominal, 0, ',', '.') }}</span>
+                        </div>
+                        <div class="bg-white border border-gray-100 rounded-lg px-3 py-2">
+                            <span class="text-gray-500 block">USO</span>
+                            <span class="font-bold text-purple-700">Rp {{ number_format((float)$paket->uso_nominal, 0, ',', '.') }}</span>
+                        </div>
+                        <div class="bg-white border border-gray-100 rounded-lg px-3 py-2">
+                            <span class="text-gray-500 block">ADM</span>
+                            <span class="font-bold text-orange-700">Rp {{ number_format((float)($paket->adm_nominal ?? 0), 0, ',', '.') }}</span>
+                        </div>
+                    </div>
+                </div>
+                @endif
                 <div class="bg-white border border-gray-100 rounded-xl px-4 py-3">
                     <dt class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Deskripsi</dt>
                     <dd class="text-sm text-gray-700 leading-relaxed">{{ $paket->deskripsi ?: 'Tidak ada deskripsi' }}</dd>

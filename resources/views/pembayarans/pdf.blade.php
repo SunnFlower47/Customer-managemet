@@ -1,8 +1,8 @@
-ny<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <title>Laporan Pembayaran - {{ \App\Models\CompanyProfile::first()->display_name ?? 'BCM' }} WiFi Billing</title>
+    <title>Laporan Pembayaran - {{ ($companyProfile ?? \App\Models\CompanyProfile::first())?->display_name ?? 'BCM' }} WiFi Billing</title>
     <style>
         body {
             font-family: Arial, sans-serif;
@@ -51,12 +51,15 @@ ny<!DOCTYPE html>
         }
         table {
             width: 100%;
-            border-collapse: collapse;
+            border-spacing: 0;
+            border-top: 1px solid #ddd;
+            border-left: 1px solid #ddd;
             margin-top: 20px;
         }
         th, td {
-            border: 1px solid #ddd;
-            padding: 8px;
+            border-right: 1px solid #ddd;
+            border-bottom: 1px solid #ddd;
+            padding: 6px;
             text-align: left;
         }
         th {
@@ -106,12 +109,19 @@ ny<!DOCTYPE html>
 <body>
     <div class="header">
         @php
-            $companyProfile = \App\Models\CompanyProfile::first();
+            $companyProfile = $companyProfile ?? \App\Models\CompanyProfile::first();
             $companyName = $companyProfile->official_name ?? 'BCM';
             $companyInitials = $companyProfile->initials ?? 'BCM';
+            $rowOffset = $batchMeta['row_offset'] ?? 0;
+            $isBatched = $batchMeta['is_batched'] ?? false;
         @endphp
         <h1>{{ $companyName }}</h1>
-        <p>{{ $companyInitials }} Laporan Data Pembayaran</p>
+        <p>
+            {{ $companyInitials }} Laporan Data Pembayaran
+            @if($isBatched)
+                (Bagian {{ $batchMeta['part'] }} dari {{ $batchMeta['total_parts'] }})
+            @endif
+        </p>
         <p>Dicetak pada: {{ date('d F Y H:i:s') }}</p>
         @if($companyProfile)
             <p>{{ $companyProfile->alamat ?? '' }}</p>
@@ -121,25 +131,37 @@ ny<!DOCTYPE html>
 
     <div class="info">
         <strong>Informasi:</strong> Laporan ini berisi data pembayaran pelanggan WiFi yang telah difilter sesuai kriteria yang dipilih.
+        @if($isBatched)
+            <br><strong>Halaman Dokumen:</strong> Bagian {{ $batchMeta['part'] }} dari {{ $batchMeta['total_parts'] }} (baris {{ $rowOffset + 1 }}&ndash;{{ $rowOffset + $pembayarans->count() }} dari total {{ number_format($globalSummary['total_count'] ?? $pembayarans->count(), 0, ',', '.') }} data).
+        @endif
     </div>
 
-    @if($filters['status'] || $filters['bulan'] || $filters['tahun'] || $filters['penagih_id'])
+    @if(!empty($filters['status']) || !empty($filters['bulan']) || !empty($filters['tahun']) || !empty($filters['penagih_id']) || !empty($filters['paket_id']) || !empty($filters['search']))
     <div class="filters">
         <strong>Filter yang Diterapkan:</strong><br><br>
-        @if($filters['status'])
+        @if(!empty($filters['search']))
+            <span class="filter-item"><strong>Pencarian:</strong> {{ $filters['search'] }}</span>
+        @endif
+        @if(!empty($filters['status']))
             <span class="filter-item"><strong>Status:</strong> {{ ucfirst(str_replace('_', ' ', $filters['status'])) }}</span>
         @endif
-        @if($filters['bulan'])
-            <span class="filter-item"><strong>Bulan:</strong> {{ \Carbon\Carbon::create(null, $filters['bulan'], 1)->format('F') }}</span>
+        @if(!empty($filters['bulan']) && is_numeric($filters['bulan']) && (int)$filters['bulan'] >= 1 && (int)$filters['bulan'] <= 12)
+            <span class="filter-item"><strong>Bulan:</strong> {{ \Carbon\Carbon::create(null, (int)$filters['bulan'], 1)->format('F') }}</span>
         @endif
-        @if($filters['tahun'])
+        @if(!empty($filters['tahun']))
             <span class="filter-item"><strong>Tahun:</strong> {{ $filters['tahun'] }}</span>
         @endif
-        @if($filters['penagih_id'])
+        @if(!empty($filters['penagih_id']))
             @php
-                $penagih = \App\Models\Penagih::find($filters['penagih_id']);
+                $penagihFilter = \App\Models\Penagih::find($filters['penagih_id']);
             @endphp
-            <span class="filter-item"><strong>Penagih:</strong> {{ $penagih ? $penagih->nama : 'Unknown' }}</span>
+            <span class="filter-item"><strong>Penagih:</strong> {{ $penagihFilter ? $penagihFilter->nama : 'Unknown' }}</span>
+        @endif
+        @if(!empty($filters['paket_id']))
+            @php
+                $paketFilter = \App\Models\Paket::find($filters['paket_id']);
+            @endphp
+            <span class="filter-item"><strong>Paket:</strong> {{ $paketFilter ? $paketFilter->nama_paket : 'Unknown' }}</span>
         @endif
         <br><br>
     </div>
@@ -160,18 +182,26 @@ ny<!DOCTYPE html>
         </thead>
         <tbody>
             @forelse($pembayarans as $index => $pembayaran)
+            @php
+                $bulanAngka = (int) ($pembayaran->bulan_tagihan ?? 0);
+                $periodeBulan = ($bulanAngka >= 1 && $bulanAngka <= 12)
+                    ? \Carbon\Carbon::create(null, $bulanAngka, 1)->format('M')
+                    : '-';
+            @endphp
             <tr>
-                <td>{{ $index + 1 }}</td>
-                <td>{{ $pembayaran->pelanggan->nama }}</td>
-                <td>{{ $pembayaran->pelanggan->pppoe }}</td>
+                <td>{{ $rowOffset + $index + 1 }}</td>
+                <td>{{ $pembayaran->pelanggan?->nama ?? '-' }}</td>
+                <td>{{ $pembayaran->pelanggan?->pppoe ?? '-' }}</td>
                 <td>
                     @if($pembayaran->penagih)
                         {{ $pembayaran->penagih->nama }}
+                    @elseif(!empty($pembayaran->nama_penagih))
+                        {{ $pembayaran->nama_penagih }}
                     @else
                         <span class="text-gray-400 italic">Belum ada penagih</span>
                     @endif
                 </td>
-                <td>{{ \Carbon\Carbon::create(null, $pembayaran->bulan_tagihan, 1)->format('M') }} {{ $pembayaran->tahun_tagihan }}</td>
+                <td>{{ $periodeBulan }} {{ $pembayaran->tahun_tagihan ?? '' }}</td>
                 <td>Rp {{ number_format((float)$pembayaran->jumlah, 0, ',', '.') }}</td>
                 <td>
                     @if($pembayaran->status === 'lunas')
@@ -200,15 +230,23 @@ ny<!DOCTYPE html>
 
     @if($pembayarans->count() > 0)
     <div class="summary">
-        <div class="summary-item">Total Data: {{ $pembayarans->count() }}</div>
-        <div class="summary-item">Total Lunas: {{ $pembayarans->where('status', 'lunas')->count() }}</div>
-        <div class="summary-item">Total Belum Bayar: {{ $pembayarans->where('status', 'belum_bayar')->count() }}</div>
-        <div class="summary-item">Total Nilai: Rp {{ number_format($pembayarans->sum('jumlah'), 0, ',', '.') }}</div>
+        @if($isBatched && !empty($globalSummary))
+            <div style="margin-bottom: 6px; font-size: 11px;"><strong>Ringkasan Keseluruhan ({{ $globalSummary['total_count'] }} Data):</strong></div>
+            <div class="summary-item">Total Data: {{ number_format($globalSummary['total_count'], 0, ',', '.') }}</div>
+            <div class="summary-item">Total Lunas: {{ number_format($globalSummary['lunas_count'], 0, ',', '.') }}</div>
+            <div class="summary-item">Total Belum Bayar: {{ number_format($globalSummary['belum_count'], 0, ',', '.') }}</div>
+            <div class="summary-item">Grand Total Nilai: Rp {{ number_format((float)$globalSummary['total_nilai'], 0, ',', '.') }}</div>
+        @else
+            <div class="summary-item">Total Data: {{ $pembayarans->count() }}</div>
+            <div class="summary-item">Total Lunas: {{ $pembayarans->where('status', 'lunas')->count() }}</div>
+            <div class="summary-item">Total Belum Bayar: {{ $pembayarans->where('status', 'belum_bayar')->count() }}</div>
+            <div class="summary-item">Total Nilai: Rp {{ number_format((float)$pembayarans->sum('jumlah'), 0, ',', '.') }}</div>
+        @endif
     </div>
     @endif
 
     <div class="footer">
-        <p>Dicetak oleh: {{ Auth::user()->name }} | {{ date('d F Y H:i:s') }}</p>
+        <p>Dicetak oleh: {{ $printedBy ?? (Auth::user()?->name ?? 'System') }} | {{ date('d F Y H:i:s') }}</p>
         <p>{{ $companyName }} ({{ $companyInitials }}) WiFi Billing Management System</p>
     </div>
 </body>

@@ -52,6 +52,10 @@ class Odc extends Model
      */
     public function getTotalOdpPortsUsedAttribute()
     {
+        if (array_key_exists('direct_odps_count', $this->attributes)) {
+            return (int) $this->attributes['direct_odps_count'];
+        }
+
         return $this->directOdps()->count();
     }
 
@@ -68,7 +72,8 @@ class Odc extends Model
      */
     public function getIsFullAttribute()
     {
-        return $this->total_odp_ports_used >= $this->kapasitas_port;
+        return ($this->kapasitas_port > 0 && $this->total_odp_ports_used >= $this->kapasitas_port)
+            || ($this->kapasitas_port == 0 && $this->total_odp_ports_used > 0);
     }
 
     /**
@@ -78,8 +83,6 @@ class Odc extends Model
      */
     public function syncStatusBasedOnPorts()
     {
-        $this->refresh(); // Refresh to get latest data
-
         // Only update if status is 'aktif' or 'penuh' (don't change 'rusak')
         if ($this->status === 'rusak') {
             return;
@@ -88,9 +91,11 @@ class Odc extends Model
         $isFull = $this->is_full;
 
         if ($isFull && $this->status !== 'penuh') {
-            $this->update(['status' => 'penuh']);
+            $this->updateQuietly(['status' => 'penuh']);
+            $this->status = 'penuh';
         } elseif (!$isFull && $this->status === 'penuh') {
-            $this->update(['status' => 'aktif']);
+            $this->updateQuietly(['status' => 'aktif']);
+            $this->status = 'aktif';
         }
     }
 }

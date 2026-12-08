@@ -2,26 +2,33 @@
 
 namespace App\Exports;
 
-use App\Models\Pembayaran;
-use Maatwebsite\Excel\Concerns\FromCollection;
+use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
+use Maatwebsite\Excel\Concerns\FromQuery;
+use Maatwebsite\Excel\Concerns\WithChunkReading;
+use Maatwebsite\Excel\Concerns\WithColumnWidths;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
 use Maatwebsite\Excel\Concerns\WithStyles;
-use Maatwebsite\Excel\Concerns\WithColumnWidths;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class PembayaranExport implements FromCollection, WithHeadings, WithMapping, WithStyles, WithColumnWidths
+class PembayaranExport implements FromQuery, WithChunkReading, WithHeadings, WithMapping, WithStyles, WithColumnWidths
 {
-    protected $pembayarans;
+    protected Builder $query;
 
-    public function __construct($pembayarans)
+    public function __construct(Builder $query)
     {
-        $this->pembayarans = $pembayarans;
+        $this->query = $query;
     }
 
-    public function collection()
+    public function query(): Builder
     {
-        return $this->pembayarans;
+        return $this->query;
+    }
+
+    public function chunkSize(): int
+    {
+        return 500;
     }
 
     public function headings(): array
@@ -38,32 +45,36 @@ class PembayaranExport implements FromCollection, WithHeadings, WithMapping, Wit
             'Jumlah',
             'Status',
             'Tanggal Bayar',
-            'Keterangan'
+            'Keterangan',
         ];
     }
 
     public function map($pembayaran): array
     {
+        $bulan = (int) ($pembayaran->bulan_tagihan ?? 0);
+        $bulanLabel = ($bulan >= 1 && $bulan <= 12)
+            ? Carbon::create(null, $bulan, 1)->format('F')
+            : '-';
+
         return [
             $pembayaran->id,
-            $pembayaran->pelanggan->nama,
-            $pembayaran->pelanggan->pppoe,
-            $pembayaran->pelanggan->no_hp,
-            $pembayaran->pelanggan->alamat,
-            $pembayaran->penagih->nama,
-            \Carbon\Carbon::create(null, $pembayaran->bulan_tagihan, 1)->format('F'),
-            $pembayaran->tahun_tagihan,
+            $pembayaran->pelanggan?->nama ?? '-',
+            $pembayaran->pelanggan?->pppoe ?? '-',
+            $pembayaran->pelanggan?->no_hp ?? '-',
+            $pembayaran->pelanggan?->alamat ?? '-',
+            $pembayaran->penagih?->nama ?? ($pembayaran->nama_penagih ?? '-'),
+            $bulanLabel,
+            $pembayaran->tahun_tagihan ?? '-',
             $pembayaran->jumlah,
             $pembayaran->status === 'lunas' ? 'Lunas' : 'Belum Bayar',
-            $pembayaran->tanggal_bayar ? \Carbon\Carbon::parse($pembayaran->tanggal_bayar)->format('d/m/Y H:i') : '-',
-            $pembayaran->keterangan ?? '-'
+            $pembayaran->tanggal_bayar ? Carbon::parse($pembayaran->tanggal_bayar)->format('d/m/Y H:i') : '-',
+            $pembayaran->keterangan ?? '-',
         ];
     }
 
     public function styles(Worksheet $sheet)
     {
         return [
-            // Style the first row as bold text
             1 => ['font' => ['bold' => true]],
         ];
     }

@@ -12,17 +12,34 @@ class CompanyProfileSeeder extends Seeder
      */
     public function run(): void
     {
-        CompanyProfile::create([
-            'nama_perusahaan' => 'LumaISP',
-            'nama_lengkap_perusahaan' => 'LumaISP Network',
-            'inisial_perusahaan' => 'LUMA',
-            'alamat' => 'Jl. Contoh Alamat No. 123, Kota Contoh, Provinsi Contoh 12345',
-            'nomor_kontak' => '+62 812-3456-7890',
-            'whatsapp' => '+62 812-3456-7890',
-            'email_support' => 'support@lumaisp.com',
-            'website' => 'https://lumaisp.com',
-            'deskripsi' => 'Penyedia layanan internet WiFi & Fiber Optic berkualitas tinggi dengan teknologi terdepan untuk kebutuhan bisnis dan rumah tangga.',
+        $attributes = [
+            'nama_perusahaan' => 'ANDRI.NET',
+            'nama_lengkap_perusahaan' => 'ANDRI.NET',
+            'inisial_perusahaan' => 'ANDRI.NET',
             'payment_code_prefix' => 'PAY',
-        ]);
+            'alamat' => 'Kp Cibatu Kolot Rt/Rw 10/04 Desa.Cibatu Kec.Cibatu Kab.Purwakarta',
+            'nomor_kontak' => '+62 878-3221-1726',
+            'whatsapp' => '+62 878-3221-1726',
+            'dana_phone' => null,
+            'mandiri_account' => null,
+            'mandiri_account_name' => null,
+            'payment_whatsapp' => '087832211726',
+            'email_support' => 'support@andrinet.id',
+            'website' => 'https://andrinet.id/',
+            'ppn_persen' => 11.00,
+            'bhp_persen' => 0.50,
+            'uso_persen' => 1.25,
+            'adm_persen' => 2.50,
+        ];
+
+        $existing = CompanyProfile::first();
+
+        if ($existing) {
+            $existing->update($attributes);
+        } else {
+            CompanyProfile::create($attributes);
+        }
+
+        $this->command?->info('CompanyProfileSeeder: ANDRI.NET berhasil disimpan.');
     }
 }

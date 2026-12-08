@@ -80,15 +80,6 @@
                 </div>
             </div>
 
-            {{-- 
-            ======================================================================================
-            [UI RINCIAN PAJAK & HARGA TOTAL (PPN, BHP, USO, ADM) - SEMENTARA DI-HIDE]
-            Petunjuk: Jika ingin mengaktifkan kembali, hapus DUA BARIS komentar Blade
-            di bawah ini yaitu baris yang berisi tanda KURUNG KURAWAL DUA STRIP
-            (baris 90 ini dan baris penutup di akhir blok).
-            ======================================================================================
-            --}}
-            {{--
             <div class="bg-gray-50 border border-gray-200 rounded-xl p-4 space-y-4">
                 <p class="text-xs uppercase tracking-wide text-indigo-500 font-semibold mb-2">Rincian Pajak & Harga Total (Otomatis)</p>
                 <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -114,7 +105,6 @@
                     <input type="text" id="display_total" class="w-full px-4 py-3 border-none bg-indigo-50 rounded-lg text-lg text-indigo-700 font-bold" readonly>
                 </div>
             </div>
-            --}}
 
             <div>
                 <label for="deskripsi" class="block text-sm font-semibold text-gray-700 mb-2">
@@ -155,8 +145,6 @@
             </button>
         </div>
     </form>
-</div>
-
 </div>
 
 @push('scripts')

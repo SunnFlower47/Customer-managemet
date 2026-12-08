@@ -481,15 +481,45 @@
         </div>
         <div class="p-6 space-y-4">
             <!-- Search Pelanggan -->
-            <div>
-                <label class="block text-sm font-semibold text-gray-700 mb-2">
-                    <i class="fas fa-search mr-2 text-blue-500"></i>Cari Pelanggan
-                </label>
-                <input type="text"
-                       id="search-pelanggan"
-                       placeholder="Cari berdasarkan nama, PPPoE, atau nomor HP"
-                       class="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm">
-                <div id="pelanggan-results" class="mt-2 space-y-2 max-h-48 overflow-y-auto hidden"></div>
+            <div class="space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <label for="search-pelanggan" class="text-sm font-semibold text-gray-700">
+                        <i class="fas fa-search mr-2 text-blue-500"></i>Pilih / Cari Pelanggan
+                    </label>
+                    <div class="flex items-center gap-1.5 bg-gray-100 p-1 rounded-xl">
+                        <button type="button"
+                                id="tab-unmapped-pelanggan"
+                                onclick="setPelangganSearchMode(true)"
+                                class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-white text-blue-700 shadow-sm transition">
+                            Belum di-Mapping (<span id="modal-unmapped-count">{{ $mappingStats['belum_koordinat'] }}</span>)
+                        </button>
+                        <button type="button"
+                                id="tab-all-pelanggan"
+                                onclick="setPelangganSearchMode(false)"
+                                class="px-2.5 py-1 text-xs font-semibold rounded-lg text-gray-600 hover:text-gray-900 transition">
+                            Semua
+                        </button>
+                    </div>
+                </div>
+                <div class="relative">
+                    <i class="fas fa-search text-xs text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                    <input type="text"
+                           id="search-pelanggan"
+                           autocomplete="off"
+                           placeholder="Ketik nama, PPPoE, HP, atau alamat (kosongkan = lihat rekomendasi)..."
+                           class="w-full pl-9 pr-9 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm">
+                    <button type="button"
+                            id="clear-search-pelanggan"
+                            onclick="document.getElementById('search-pelanggan').value=''; this.classList.add('hidden'); loadPelangganSuggestions('');"
+                            class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-xs">
+                        <i class="fas fa-times-circle"></i>
+                    </button>
+                </div>
+                <div id="pelanggan-results-header" class="hidden flex items-center justify-between text-[11px] text-gray-500 px-1">
+                    <span id="pelanggan-results-title">Rekomendasi pelanggan yang belum di-mapping</span>
+                    <span id="pelanggan-results-count"></span>
+                </div>
+                <div id="pelanggan-results" class="space-y-2 max-h-56 overflow-y-auto hidden pr-1"></div>
             </div>
 
             <!-- Selected Pelanggan Info -->
@@ -993,61 +1023,157 @@
         }, 200);
     }
 
+    let searchUnmappedOnly = true;
+
+    function escapeMappingHtml(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function setPelangganSearchMode(unmappedOnly) {
+        searchUnmappedOnly = !!unmappedOnly;
+        const tabUnmapped = document.getElementById('tab-unmapped-pelanggan');
+        const tabAll = document.getElementById('tab-all-pelanggan');
+        if (tabUnmapped && tabAll) {
+            tabUnmapped.className = searchUnmappedOnly
+                ? 'px-2.5 py-1 text-xs font-semibold rounded-lg bg-white text-blue-700 shadow-sm transition'
+                : 'px-2.5 py-1 text-xs font-semibold rounded-lg text-gray-600 hover:text-gray-900 transition';
+            tabAll.className = !searchUnmappedOnly
+                ? 'px-2.5 py-1 text-xs font-semibold rounded-lg bg-white text-blue-700 shadow-sm transition'
+                : 'px-2.5 py-1 text-xs font-semibold rounded-lg text-gray-600 hover:text-gray-900 transition';
+        }
+        const query = (document.getElementById('search-pelanggan')?.value || '').trim();
+        loadPelangganSuggestions(query);
+    }
+
+    async function loadPelangganSuggestions(query = '') {
+        const resultsDiv = document.getElementById('pelanggan-results');
+        const headerDiv = document.getElementById('pelanggan-results-header');
+        const titleEl = document.getElementById('pelanggan-results-title');
+        const countEl = document.getElementById('pelanggan-results-count');
+        const unmappedBadge = document.getElementById('modal-unmapped-count');
+        if (!resultsDiv) return;
+
+        resultsDiv.classList.remove('hidden');
+        resultsDiv.innerHTML = '<div class="text-xs text-gray-400 py-3 text-center"><i class="fas fa-spinner fa-spin mr-1.5"></i>Memuat daftar pelanggan...</div>';
+
+        try {
+            const url = `{{ route('mapping.search-pelanggans') }}?search=${encodeURIComponent(query)}&unmapped=${searchUnmappedOnly ? 1 : 0}`;
+            const response = await fetch(url);
+            const data = await response.json();
+
+            if (unmappedBadge && typeof data.unmapped_count === 'number') {
+                unmappedBadge.textContent = data.unmapped_count;
+            }
+
+            resultsDiv.innerHTML = '';
+
+            if (data.success && data.data.length > 0) {
+                if (headerDiv && titleEl && countEl) {
+                    headerDiv.classList.remove('hidden');
+                    titleEl.textContent = query
+                        ? (searchUnmappedOnly ? 'Hasil pencarian belum di-mapping' : 'Hasil pencarian semua pelanggan')
+                        : (searchUnmappedOnly ? 'Rekomendasi pelanggan belum di-mapping' : 'Daftar pelanggan');
+                    countEl.textContent = `Menampilkan ${data.data.length} teratas`;
+                }
+
+                data.data.forEach(pelanggan => {
+                    const hasCoords = Boolean(pelanggan.latitude && pelanggan.longitude);
+                    const statusColors = {
+                        'aktif': 'bg-emerald-100 text-emerald-700',
+                        'bayar double': 'bg-blue-100 text-blue-700',
+                        'isolir': 'bg-amber-100 text-amber-700',
+                        'nonaktif': 'bg-slate-200 text-slate-700',
+                    };
+                    const statusBadgeClass = statusColors[pelanggan.status] || 'bg-gray-100 text-gray-700';
+
+                    const item = document.createElement('div');
+                    item.className = 'bg-white border border-gray-200 rounded-xl p-3 hover:border-blue-300 hover:bg-blue-50/40 cursor-pointer transition';
+                    item.innerHTML = `
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="min-w-0 flex-1">
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <p class="text-sm font-semibold text-gray-900 truncate">${escapeMappingHtml(pelanggan.nama)}</p>
+                                    <span class="px-1.5 py-0.5 rounded-md text-[10px] font-semibold ${statusBadgeClass}">${escapeMappingHtml(pelanggan.status || '-')}</span>
+                                </div>
+                                <p class="text-xs text-gray-500 mt-0.5">${escapeMappingHtml(pelanggan.pppoe || '-')} &bull; ${escapeMappingHtml(pelanggan.no_hp || '-')}</p>
+                                ${pelanggan.alamat ? `<p class="text-[11px] text-gray-400 truncate mt-0.5"><i class="fas fa-location-dot mr-1"></i>${escapeMappingHtml(pelanggan.alamat)}</p>` : ''}
+                            </div>
+                            <div class="flex flex-col items-end gap-1 flex-shrink-0">
+                                ${hasCoords
+                                    ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200"><i class="fas fa-check-circle mr-1"></i>Sudah ada titik</span>'
+                                    : '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-rose-600 border border-rose-200"><i class="fas fa-map-pin mr-1"></i>Belum di-mapping</span>'
+                                }
+                                ${pelanggan.odp ? `<span class="text-[10px] text-purple-600 font-medium">${escapeMappingHtml(pelanggan.odp.kode_odp)}</span>` : ''}
+                            </div>
+                        </div>
+                    `;
+                    item.addEventListener('click', () => selectPelanggan(pelanggan));
+                    resultsDiv.appendChild(item);
+                });
+            } else {
+                if (headerDiv) headerDiv.classList.add('hidden');
+                const emptyText = query
+                    ? 'Tidak ada pelanggan yang cocok dengan kata kunci tersebut.'
+                    : (searchUnmappedOnly ? 'Semua pelanggan sudah memiliki titik koordinat.' : 'Belum ada data pelanggan.');
+                resultsDiv.innerHTML = `<div class="bg-gray-50 border border-dashed border-gray-200 rounded-xl p-4 text-center text-xs text-gray-500">${emptyText}</div>`;
+            }
+        } catch (error) {
+            console.error('Error searching pelanggans:', error);
+            resultsDiv.innerHTML = '<div class="text-xs text-red-500 py-3 text-center">Gagal memuat data pelanggan.</div>';
+        }
+    }
+
     // Search pelanggan
     document.getElementById('search-pelanggan')?.addEventListener('input', function(e) {
         clearTimeout(searchTimeout);
         const query = e.target.value.trim();
-
-        if (query.length < 2) {
-            document.getElementById('pelanggan-results').classList.add('hidden');
-            return;
+        const clearBtn = document.getElementById('clear-search-pelanggan');
+        if (clearBtn) {
+            clearBtn.classList.toggle('hidden', query.length === 0);
         }
 
-        searchTimeout = setTimeout(async () => {
-            try {
-                const response = await fetch(`{{ route('mapping.search-pelanggans') }}?search=${encodeURIComponent(query)}`);
-                const data = await response.json();
+        searchTimeout = setTimeout(() => {
+            loadPelangganSuggestions(query);
+        }, 250);
+    });
 
-                const resultsDiv = document.getElementById('pelanggan-results');
-                resultsDiv.innerHTML = '';
-
-                if (data.success && data.data.length > 0) {
-                    resultsDiv.classList.remove('hidden');
-                    data.data.forEach(pelanggan => {
-                        const item = document.createElement('div');
-                        item.className = 'bg-white border border-gray-200 rounded-lg p-3 hover:bg-gray-50 cursor-pointer';
-                        item.innerHTML = `
-                            <p class="text-sm font-semibold text-gray-900">${pelanggan.nama}</p>
-                            <p class="text-xs text-gray-500">${pelanggan.pppoe} • ${pelanggan.no_hp}</p>
-                            ${pelanggan.latitude ? '<p class="text-xs text-green-600 mt-1"><i class="fas fa-check-circle mr-1"></i>Sudah ada koordinat</p>' : ''}
-                        `;
-                        item.addEventListener('click', () => selectPelanggan(pelanggan));
-                        resultsDiv.appendChild(item);
-                    });
-                } else {
-                    resultsDiv.classList.add('hidden');
-                }
-            } catch (error) {
-                console.error('Error searching pelanggans:', error);
-            }
-        }, 300);
+    document.getElementById('search-pelanggan')?.addEventListener('focus', function(e) {
+        if (!selectedPelangganId) {
+            loadPelangganSuggestions(e.target.value.trim());
+        }
     });
 
     // Select pelanggan
     function selectPelanggan(pelanggan) {
         selectedPelangganId = pelanggan.id;
         document.getElementById('selected-pelanggan-nama').textContent = pelanggan.nama;
-        document.getElementById('selected-pelanggan-pppoe').textContent = pelanggan.pppoe;
+        document.getElementById('selected-pelanggan-pppoe').textContent = `${pelanggan.pppoe || '-'} • ${pelanggan.no_hp || '-'}${pelanggan.alamat ? ' • ' + pelanggan.alamat : ''}`;
         document.getElementById('selected-pelanggan-info').classList.remove('hidden');
         document.getElementById('pelanggan-results').classList.add('hidden');
+        document.getElementById('pelanggan-results-header')?.classList.add('hidden');
         document.getElementById('search-pelanggan').value = '';
+        document.getElementById('clear-search-pelanggan')?.classList.add('hidden');
 
-        // Set existing coordinates if available
+        // Set existing coordinates if available, otherwise center near ODP if available
         if (pelanggan.latitude && pelanggan.longitude) {
             document.getElementById('modal-latitude').value = pelanggan.latitude;
             document.getElementById('modal-longitude').value = pelanggan.longitude;
-            locationPickerMarker.setLatLng([pelanggan.latitude, pelanggan.longitude]);
-            locationPickerMap.setView([pelanggan.latitude, pelanggan.longitude], 15);
+            if (locationPickerMarker && locationPickerMap) {
+                locationPickerMarker.setLatLng([pelanggan.latitude, pelanggan.longitude]);
+                locationPickerMap.setView([pelanggan.latitude, pelanggan.longitude], 16);
+            }
+        } else {
+            document.getElementById('modal-latitude').value = '';
+            document.getElementById('modal-longitude').value = '';
+            if (pelanggan.odp && pelanggan.odp.latitude && pelanggan.odp.longitude && locationPickerMap && locationPickerMarker) {
+                locationPickerMarker.setLatLng([pelanggan.odp.latitude, pelanggan.odp.longitude]);
+                locationPickerMap.setView([pelanggan.odp.latitude, pelanggan.odp.longitude], 17);
+            }
         }
 
         // Set ODP if available
@@ -1072,6 +1198,10 @@
             window.syncSearchableSelect?.(modalOdpSelect);
         }
         updateSaveButton();
+        const modal = document.getElementById('add-location-modal');
+        if (modal && !modal.classList.contains('hidden')) {
+            loadPelangganSuggestions((document.getElementById('search-pelanggan')?.value || '').trim());
+        }
     }
 
     // Update save button state
@@ -1100,6 +1230,11 @@
             setTimeout(() => {
                 locationPickerMap.invalidateSize();
             }, 150);
+        }
+
+        // Langsung tampilkan rekomendasi pelanggan yang belum di-mapping
+        if (!selectedPelangganId) {
+            setPelangganSearchMode(true);
         }
     }
 

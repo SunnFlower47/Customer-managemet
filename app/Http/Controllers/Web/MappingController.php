@@ -147,21 +147,45 @@ class MappingController extends BaseController
     }
 
     /**
-     * Search pelanggans for mapping
+     * Search pelanggans for mapping (prioritize unmapped customers as recommendations)
      */
     public function searchPelanggans(Request $request)
     {
-        $search = $request->get('search', '');
+        $search = trim((string) $request->get('search', ''));
+        $onlyUnmapped = $request->boolean('unmapped', false);
 
-        $pelanggans = Pelanggan::where('nama', 'like', "%{$search}%")
-            ->orWhere('pppoe', 'like', "%{$search}%")
-            ->orWhere('no_hp', 'like', "%{$search}%")
-            ->select('id', 'nama', 'pppoe', 'no_hp', 'alamat', 'latitude', 'longitude', 'odp_id')
-            ->limit(20)
+        $query = Pelanggan::with('odp:id,kode_odp,nama,latitude,longitude')
+            ->select('id', 'nama', 'pppoe', 'no_hp', 'alamat', 'status', 'latitude', 'longitude', 'odp_id');
+
+        if ($onlyUnmapped) {
+            $query->where(function ($q) {
+                $q->whereNull('latitude')->orWhereNull('longitude');
+            });
+        }
+
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('nama', 'like', "%{$search}%")
+                    ->orWhere('pppoe', 'like', "%{$search}%")
+                    ->orWhere('no_hp', 'like', "%{$search}%")
+                    ->orWhere('alamat', 'like', "%{$search}%");
+            });
+        }
+
+        $pelanggans = $query
+            ->orderByRaw('CASE WHEN latitude IS NULL OR longitude IS NULL THEN 0 ELSE 1 END')
+            ->orderByRaw("CASE status WHEN 'aktif' THEN 0 WHEN 'bayar double' THEN 1 WHEN 'isolir' THEN 2 ELSE 3 END")
+            ->orderBy('nama')
+            ->limit(30)
             ->get();
+
+        $unmappedCount = Pelanggan::where(function ($q) {
+            $q->whereNull('latitude')->orWhereNull('longitude');
+        })->count();
 
         return response()->json([
             'success' => true,
+            'unmapped_count' => $unmappedCount,
             'data' => $pelanggans
         ]);
     }

@@ -445,6 +445,9 @@ Route::middleware(['auth'])->group(function () {
     // Mapping
     Route::middleware(['permission:view-mapping'])->group(function () {
         Route::get('/mapping', [MappingController::class, 'index'])->name('mapping.index');
+    });
+
+    Route::middleware(['permission:view-mapping|manage-mapping|edit-pelanggan'])->group(function () {
         Route::get('/mapping/search-pelanggans', [MappingController::class, 'searchPelanggans'])->name('mapping.search-pelanggans');
     });
 

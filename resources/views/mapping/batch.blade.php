@@ -5,14 +5,59 @@
 @push('styles')
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <style>
-    #batch-picker-map {
-        height: 380px;
-        border-radius: 14px;
-        border: 2px solid #e5e7eb;
+    .page-shell > div {
+        max-width: 100% !important;
+    }
+    .batch-header-bar {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
     }
     @media (min-width: 1024px) {
+        .batch-header-bar {
+            flex-direction: row;
+            align-items: center;
+            justify-content: space-between;
+        }
+    }
+    .batch-workspace-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 1.25rem;
+        align-items: stretch;
+    }
+    @media (min-width: 1200px) {
+        .batch-workspace-grid {
+            grid-template-columns: 320px minmax(0, 1fr) 350px;
+            align-items: start;
+        }
+    }
+    @media (min-width: 1536px) {
+        .batch-workspace-grid {
+            grid-template-columns: 350px minmax(0, 1fr) 380px;
+        }
+    }
+    #batch-picker-map {
+        height: 400px;
+        border-radius: 12px;
+        border: 1px solid #e5e7eb;
+    }
+    @media (min-width: 1200px) {
         #batch-picker-map {
             height: 540px;
+        }
+        .batch-sticky-col {
+            position: sticky;
+            top: 5.25rem;
+        }
+    }
+    .batch-candidate-scroll {
+        height: 460px;
+        overflow-y: auto;
+    }
+    @media (min-width: 1200px) {
+        .batch-candidate-scroll {
+            height: 472px;
         }
     }
     .leaflet-container {
@@ -22,21 +67,21 @@
 @endpush
 
 @section('content')
-<div class="space-y-6">
-    <!-- Header -->
-    <div class="page-header">
-        <div class="flex items-center gap-3 sm:gap-4">
-            <div class="w-12 h-12 sm:w-16 sm:h-16 bg-gradient-to-br from-blue-600 to-indigo-600 rounded-2xl flex items-center justify-center shadow-lg text-white text-xl sm:text-2xl">
+<div class="space-y-5">
+    <!-- Header Rapi Sejajar -->
+    <div class="app-card batch-header-bar">
+        <div class="flex items-center gap-3.5 min-w-0">
+            <div class="w-12 h-12 bg-gradient-to-br from-blue-600 to-indigo-600 rounded-2xl flex items-center justify-center shadow text-white text-xl flex-shrink-0">
                 <i class="fas fa-map-pin"></i>
             </div>
-            <div>
-                <h1 class="page-header__title text-slate-900">Batch Tambah Koordinat Pelanggan</h1>
-                <p class="mt-1 text-xs sm:text-sm text-gray-600">
-                    Masukkan beberapa pelanggan ke antrean lalu klik titik rumah di peta satu per satu, kemudian simpan sekaligus.
+            <div class="min-w-0">
+                <h1 class="text-lg sm:text-xl font-bold text-slate-900 truncate">Batch Tambah Koordinat Pelanggan</h1>
+                <p class="text-xs sm:text-sm text-gray-500 mt-0.5">
+                    Pilih pelanggan di card kanan ke antrean, klik titik di peta tengah, lalu simpan sekaligus.
                 </p>
             </div>
         </div>
-        <div class="page-header__actions flex flex-wrap items-center gap-2 sm:gap-3">
+        <div class="flex flex-wrap items-center gap-2.5 flex-shrink-0">
             <span class="inline-flex items-center px-3 py-2 rounded-xl text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
                 <i class="fas fa-location-crosshairs mr-1.5"></i>Belum Titik: <strong class="ml-1" id="batch-unmapped-total">{{ $unmappedCount }}</strong>
             </span>
@@ -44,157 +89,154 @@
                     id="batch-save-top-btn"
                     onclick="saveBatchLocations()"
                     disabled
-                    class="inline-flex items-center justify-center px-4 sm:px-5 py-2 text-xs sm:text-sm font-semibold bg-gradient-to-r from-emerald-600 to-green-600 text-white rounded-xl hover:shadow-lg transition disabled:opacity-50 disabled:cursor-not-allowed">
+                    class="inline-flex items-center justify-center px-4 py-2 text-xs sm:text-sm font-semibold bg-gradient-to-r from-emerald-600 to-green-600 text-white rounded-xl hover:shadow-lg transition disabled:opacity-50 disabled:cursor-not-allowed">
                 <i class="fas fa-save mr-2"></i>Simpan Semua (<span class="batch-ready-count">0</span>)
             </button>
             <a href="{{ route('mapping.index') }}"
-               class="inline-flex items-center justify-center px-4 sm:px-5 py-2 text-xs sm:text-sm font-semibold border border-gray-200 rounded-xl text-gray-700 bg-white hover:bg-gray-50 transition">
+               class="inline-flex items-center justify-center px-4 py-2 text-xs sm:text-sm font-semibold border border-gray-200 rounded-xl text-gray-700 bg-white hover:bg-gray-50 transition">
                 <i class="fas fa-arrow-left mr-2"></i>Kembali ke Peta
             </a>
         </div>
     </div>
 
-    <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        <!-- Kolom Kiri: Cari Pelanggan + Antrean Batch -->
-        <div class="xl:col-span-5 space-y-5">
-            <!-- Panel 1: Cari & Pilih Pelanggan -->
-            <div class="app-card space-y-3.5">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                        <p class="text-xs uppercase tracking-wide text-blue-600 font-semibold">Langkah 1</p>
-                        <h2 class="text-sm sm:text-base font-bold text-gray-900">Pilih Pelanggan ke Antrean</h2>
-                    </div>
-                    <div class="flex items-center gap-1 bg-gray-100 p-1 rounded-xl">
-                        <button type="button"
-                                id="batch-tab-unmapped"
-                                onclick="setBatchSearchMode(true)"
-                                class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-white text-blue-700 shadow-sm transition">
-                            Belum Titik
-                        </button>
-                        <button type="button"
-                                id="batch-tab-all"
-                                onclick="setBatchSearchMode(false)"
-                                class="px-2.5 py-1 text-xs font-semibold rounded-lg text-gray-600 hover:text-gray-900 transition">
-                            Semua
-                        </button>
-                    </div>
+    <!-- Workspace 3 Card Sejajar: Antrean (Kiri) | Peta (Tengah) | Rekomendasi Pelanggan (Pinggir Kanan) -->
+    <div class="batch-workspace-grid">
+        <!-- Card 1 (Kiri): Antrean Batch -->
+        <div class="app-card space-y-3.5">
+            <div class="flex items-center justify-between gap-2 pb-2.5 border-b border-gray-100">
+                <div>
+                    <p class="text-[11px] uppercase tracking-wide text-emerald-600 font-semibold">Langkah 2</p>
+                    <h2 class="text-sm sm:text-base font-bold text-gray-900">
+                        Antrean Batch (<span id="batch-queue-count">0</span>)
+                    </h2>
                 </div>
-
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <div class="relative">
-                        <i class="fas fa-search text-xs text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-                        <input type="text"
-                               id="batch-search-input"
-                               autocomplete="off"
-                               placeholder="Cari nama, PPPoE, HP, alamat..."
-                               class="w-full pl-8 pr-8 py-2.5 text-sm border border-gray-200 rounded-xl bg-gray-50 focus:bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
-                        <button type="button"
-                                id="batch-clear-search"
-                                onclick="document.getElementById('batch-search-input').value=''; this.classList.add('hidden'); loadBatchCustomerList();"
-                                class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-xs">
-                            <i class="fas fa-times-circle"></i>
-                        </button>
-                    </div>
-                    <div>
-                        <select id="batch-filter-odp"
-                                data-searchable="true"
-                                data-size="sm"
-                                data-accent="blue"
-                                data-search-placeholder="Filter ODP..."
-                                class="w-full px-3 py-2.5 text-sm border border-gray-200 rounded-xl bg-white">
-                            <option value="">Semua ODP</option>
-                            <option value="unassigned">Belum Punya ODP</option>
-                            @foreach($odps as $odp)
-                            <option value="{{ $odp->id }}">{{ $odp->kode_odp }} - {{ $odp->nama }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                </div>
-
-                <div class="flex items-center justify-between text-[11px] text-gray-500">
-                    <span id="batch-list-summary">Memuat daftar pelanggan...</span>
-                    <button type="button"
-                            onclick="queueAllVisible()"
-                            class="text-blue-600 hover:text-blue-800 font-semibold">
-                        <i class="fas fa-layer-group mr-1"></i>Antrekan Semua Tampil
-                    </button>
-                </div>
-
-                <div id="batch-customer-list" class="max-h-72 overflow-y-auto border border-gray-200 rounded-xl divide-y divide-gray-100 bg-white"></div>
+                <button type="button"
+                        id="batch-clear-queue-btn"
+                        onclick="clearBatchQueue()"
+                        class="hidden text-xs font-semibold text-red-600 hover:text-red-700 px-2.5 py-1 rounded-lg hover:bg-red-50 transition">
+                    <i class="fas fa-trash-can mr-1"></i>Kosongkan
+                </button>
             </div>
 
-            <!-- Panel 2: Antrean Pelanggan Siap Simpan -->
-            <div class="app-card space-y-3.5">
-                <div class="flex items-center justify-between gap-2">
-                    <div>
-                        <p class="text-xs uppercase tracking-wide text-emerald-600 font-semibold">Langkah 2 &amp; 3</p>
-                        <h2 class="text-sm sm:text-base font-bold text-gray-900">
-                            Antrean Batch (<span id="batch-queue-count">0</span>)
-                        </h2>
-                    </div>
-                    <button type="button"
-                            id="batch-clear-queue-btn"
-                            onclick="clearBatchQueue()"
-                            class="hidden text-xs font-semibold text-red-600 hover:text-red-700 px-2.5 py-1 rounded-lg hover:bg-red-50 transition">
-                        <i class="fas fa-trash-can mr-1"></i>Kosongkan
-                    </button>
-                </div>
+            <div id="batch-queue-empty" class="py-10 px-4 text-center border border-dashed border-gray-200 rounded-xl bg-gray-50 space-y-1.5">
+                <i class="fas fa-hand-pointer text-2xl text-gray-300"></i>
+                <p class="text-xs font-semibold text-gray-600">Antrean masih kosong</p>
+                <p class="text-[11px] text-gray-500">Pilih pelanggan dari card <strong>Rekomendasi Pelanggan</strong> di sebelah kanan.</p>
+            </div>
 
-                <div id="batch-queue-empty" class="py-8 px-4 text-center border border-dashed border-gray-200 rounded-xl bg-gray-50/70">
-                    <i class="fas fa-hand-pointer text-2xl text-gray-300 mb-2"></i>
-                    <p class="text-xs font-semibold text-gray-600">Antrean masih kosong</p>
-                    <p class="text-[11px] text-gray-500 mt-0.5">Klik pelanggan pada daftar di atas untuk menambahkannya ke antrean batch.</p>
-                </div>
+            <div id="batch-queue-list" class="space-y-3"></div>
+        </div>
 
-                <div id="batch-queue-list" class="space-y-3 max-h-[420px] overflow-y-auto pr-0.5"></div>
+        <!-- Card 2 (Tengah): Peta Penentu Titik -->
+        <div class="app-card batch-sticky-col space-y-3">
+            <div id="active-target-banner" class="rounded-xl border border-gray-200 bg-gray-50 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                <div class="min-w-0">
+                    <p class="text-[10px] font-semibold uppercase tracking-wide text-gray-500">Target Klik Peta Saat Ini</p>
+                    <p id="active-target-label" class="text-sm font-bold text-gray-800 truncate">Belum ada pelanggan aktif dipilih</p>
+                </div>
+                <span id="active-target-badge" class="hidden px-2.5 py-1 rounded-full text-[11px] font-semibold bg-blue-100 text-blue-700">
+                    Klik peta untuk pasang pin
+                </span>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-3 text-xs text-gray-700">
+                <div class="flex flex-wrap items-center gap-4">
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                        <input type="checkbox" id="batch-auto-advance" checked class="rounded border-gray-300 text-blue-600 focus:ring-blue-500">
+                        <span class="font-medium">Auto-lanjut setelah klik peta</span>
+                    </label>
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                        <input type="checkbox" id="batch-show-odp" checked class="rounded border-gray-300 text-purple-600 focus:ring-purple-500">
+                        <span class="font-medium">Tampilkan titik ODP</span>
+                    </label>
+                </div>
+                <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input type="checkbox" id="batch-satellite-toggle" class="rounded border-gray-300 text-blue-600 focus:ring-blue-500">
+                    <span class="font-medium">Mode Satelit</span>
+                </label>
+            </div>
+
+            <div id="batch-picker-map"></div>
+
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1">
+                <p class="text-xs text-gray-500">
+                    <i class="fas fa-info-circle mr-1 text-blue-500"></i>Klik peta untuk menandai, atau geser pin untuk menyesuaikan titik.
+                </p>
+                <button type="button"
+                        id="batch-save-bottom-btn"
+                        onclick="saveBatchLocations()"
+                        disabled
+                        class="inline-flex items-center justify-center px-5 py-2.5 text-sm font-semibold bg-gradient-to-r from-emerald-600 to-green-600 text-white rounded-xl hover:shadow-lg transition disabled:opacity-50 disabled:cursor-not-allowed flex-shrink-0">
+                    <i class="fas fa-save mr-2"></i>Simpan Semua (<span class="batch-ready-count">0</span> Siap)
+                </button>
             </div>
         </div>
 
-        <!-- Kolom Kanan: Peta Picker Sticky -->
-        <div class="xl:col-span-7 xl:sticky xl:top-6">
-            <div class="app-card space-y-3.5">
-                <div id="active-target-banner" class="rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
-                    <div class="min-w-0">
-                        <p class="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Target Klik Peta Saat Ini</p>
-                        <p id="active-target-label" class="text-sm font-bold text-gray-800 truncate">Belum ada pelanggan aktif dipilih</p>
-                    </div>
-                    <span id="active-target-badge" class="hidden px-2.5 py-1 rounded-full text-[11px] font-semibold bg-blue-100 text-blue-700">
-                        Klik peta untuk pasang pin
-                    </span>
+        <!-- Card 3 (Pinggir Kanan): Card Biasa Rekomendasi Pelanggan -->
+        <div class="app-card batch-sticky-col space-y-3">
+            <div class="flex items-center justify-between gap-2 pb-2.5 border-b border-gray-100">
+                <div>
+                    <p class="text-[11px] uppercase tracking-wide text-blue-600 font-semibold">Langkah 1</p>
+                    <h2 class="text-sm sm:text-base font-bold text-gray-900">Rekomendasi Pelanggan</h2>
                 </div>
+                <button type="button"
+                        onclick="queueAllVisible()"
+                        class="text-xs font-semibold text-blue-600 hover:text-blue-800 px-2 py-1 rounded-lg hover:bg-blue-50 transition flex-shrink-0">
+                    <i class="fas fa-layer-group mr-1"></i>Antrekan Semua
+                </button>
+            </div>
 
-                <div class="flex flex-wrap items-center justify-between gap-3 text-xs text-gray-700">
-                    <div class="flex flex-wrap items-center gap-4">
-                        <label class="inline-flex items-center gap-1.5 cursor-pointer">
-                            <input type="checkbox" id="batch-auto-advance" checked class="rounded border-gray-300 text-blue-600 focus:ring-blue-500">
-                            <span class="font-medium">Auto-lanjut setelah klik peta</span>
-                        </label>
-                        <label class="inline-flex items-center gap-1.5 cursor-pointer">
-                            <input type="checkbox" id="batch-show-odp" checked class="rounded border-gray-300 text-purple-600 focus:ring-purple-500">
-                            <span class="font-medium">Tampilkan titik ODP</span>
-                        </label>
-                    </div>
-                    <label class="inline-flex items-center gap-1.5 cursor-pointer">
-                        <input type="checkbox" id="batch-satellite-toggle" class="rounded border-gray-300 text-blue-600 focus:ring-blue-500">
-                        <span class="font-medium">Mode Satelit</span>
-                    </label>
-                </div>
-
-                <div id="batch-picker-map"></div>
-
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-                    <p class="text-xs text-gray-500">
-                        <i class="fas fa-info-circle mr-1 text-blue-500"></i>Pin biru/hijau bisa digeser untuk menyesuaikan titik koordinat dengan presisi.
-                    </p>
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1 bg-gray-100 p-1 rounded-xl">
                     <button type="button"
-                            id="batch-save-bottom-btn"
-                            onclick="saveBatchLocations()"
-                            disabled
-                            class="inline-flex items-center justify-center px-5 py-2.5 text-sm font-semibold bg-gradient-to-r from-emerald-600 to-green-600 text-white rounded-xl hover:shadow-lg transition disabled:opacity-50 disabled:cursor-not-allowed">
-                        <i class="fas fa-save mr-2"></i>Simpan Semua (<span class="batch-ready-count">0</span> Siap)
+                            id="batch-tab-unmapped"
+                            onclick="setBatchSearchMode(true)"
+                            class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-white text-blue-700 shadow-sm transition">
+                        Belum Titik
+                    </button>
+                    <button type="button"
+                            id="batch-tab-all"
+                            onclick="setBatchSearchMode(false)"
+                            class="px-2.5 py-1 text-xs font-semibold rounded-lg text-gray-600 hover:text-gray-900 transition">
+                        Semua
                     </button>
                 </div>
+                <span id="batch-list-summary" class="text-[11px] text-gray-500">Memuat...</span>
             </div>
+
+            <div class="relative">
+                <i class="fas fa-search text-xs text-gray-400" style="position:absolute; left:0.75rem; top:50%; transform:translateY(-50%); pointer-events:none;"></i>
+                <input type="text"
+                       id="batch-search-input"
+                       autocomplete="off"
+                       placeholder="Cari nama, PPPoE, HP, alamat..."
+                       style="padding-left:2rem; padding-right:2rem;"
+                       class="w-full py-2 text-xs sm:text-sm border border-gray-200 rounded-xl bg-gray-50 focus:bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                <button type="button"
+                        id="batch-clear-search"
+                        onclick="document.getElementById('batch-search-input').value=''; this.classList.add('hidden'); loadBatchCustomerList();"
+                        style="position:absolute; right:0.625rem; top:50%; transform:translateY(-50%);"
+                        class="hidden text-gray-400 hover:text-gray-600 text-xs">
+                    <i class="fas fa-times-circle"></i>
+                </button>
+            </div>
+
+            <div>
+                <select id="batch-filter-odp"
+                        data-searchable="true"
+                        data-size="sm"
+                        data-accent="blue"
+                        data-search-placeholder="Filter berdasarkan ODP..."
+                        class="w-full px-3 py-2 text-xs sm:text-sm border border-gray-200 rounded-xl bg-white">
+                    <option value="">Semua ODP</option>
+                    <option value="unassigned">Belum Punya ODP</option>
+                    @foreach($odps as $odp)
+                    <option value="{{ $odp->id }}">{{ $odp->kode_odp }} - {{ $odp->nama }}</option>
+                    @endforeach
+                </select>
+            </div>
+
+            <div id="batch-customer-list" class="batch-candidate-scroll border border-gray-200 rounded-xl divide-y divide-gray-100 bg-white"></div>
         </div>
     </div>
 </div>
@@ -219,9 +261,8 @@
     let searchUnmappedOnly = true;
     let searchTimer = null;
     let visibleCandidates = [];
-    let queueItems = []; // [{ id, nama, pppoe, no_hp, alamat, status, latitude, longitude, odp_id, odp }]
+    let queueItems = [];
     let activeQueueId = null;
-    let draftMarkersMap = {};
 
     function escHtml(str) {
         return String(str ?? '')
@@ -290,7 +331,7 @@
                 if (activeQueueId) {
                     const qItem = queueItems.find(x => x.id === activeQueueId);
                     if (qItem && !qItem.odp_id) {
-                        qItem.odp_id = odp.id;
+                        qItem.odp_id = String(odp.id);
                         renderQueueList();
                     }
                 }
@@ -316,7 +357,6 @@
     function syncDraftMarkers() {
         if (!draftMarkersLayer) return;
         draftMarkersLayer.clearLayers();
-        draftMarkersMap = {};
 
         queueItems.forEach(function(item) {
             const lat = parseFloat(item.latitude);
@@ -347,8 +387,6 @@
                 updateQueueRowInputs(item);
                 updateSaveButtons();
             });
-
-            draftMarkersMap[item.id] = marker;
         });
     }
 
@@ -360,7 +398,7 @@
                 Swal.fire({
                     icon: 'info',
                     title: 'Pilih Pelanggan Dulu',
-                    text: 'Klik pelanggan dari daftar di sebelah kiri untuk memasukkannya ke antrean batch.',
+                    text: 'Klik pelanggan dari card Rekomendasi Pelanggan di sebelah kanan untuk memasukkannya ke antrean.',
                     timer: 2400,
                     showConfirmButton: false
                 });
@@ -428,7 +466,7 @@
             renderCandidateList();
 
             if (summaryEl) {
-                summaryEl.textContent = `Menampilkan ${visibleCandidates.length} pelanggan`;
+                summaryEl.textContent = `${visibleCandidates.length} tampil`;
             }
         } catch (err) {
             console.error(err);
@@ -450,7 +488,7 @@
             'aktif': 'bg-emerald-100 text-emerald-700',
             'bayar double': 'bg-blue-100 text-blue-700',
             'isolir': 'bg-amber-100 text-amber-700',
-            'nonaktif': 'bg-slate-200 text-slate-700',
+            'nonaktif': 'bg-gray-200 text-gray-700',
         };
 
         visibleCandidates.forEach(function(p) {
@@ -459,11 +497,11 @@
             const statusClass = statusClassMap[p.status] || 'bg-gray-100 text-gray-700';
 
             const row = document.createElement('div');
-            row.className = `px-3 py-2.5 flex items-center justify-between gap-2 transition ${inQueue ? 'bg-blue-50/70' : 'hover:bg-gray-50 cursor-pointer'}`;
+            row.className = `px-3 py-2.5 flex items-center justify-between gap-2 transition ${inQueue ? 'bg-blue-50' : 'hover:bg-gray-50 cursor-pointer'}`;
             row.innerHTML = `
                 <div class="min-w-0 flex-1">
                     <div class="flex items-center gap-1.5">
-                        <span class="text-xs sm:text-sm font-semibold text-gray-900 truncate">${escHtml(p.nama)}</span>
+                        <span class="text-xs font-semibold text-gray-900 truncate">${escHtml(p.nama)}</span>
                         <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold flex-shrink-0 ${statusClass}">${escHtml(p.status || '-')}</span>
                     </div>
                     <p class="text-[11px] text-gray-500 truncate">${escHtml(p.pppoe || '-')} &bull; ${escHtml(p.no_hp || '-')}${p.odp ? ' &bull; ' + escHtml(p.odp.kode_odp) : ''}</p>
@@ -474,7 +512,8 @@
                         ${hasCoords ? 'Ada titik' : 'Belum'}
                     </span>
                     <button type="button"
-                            class="px-2.5 py-1.5 rounded-lg text-xs font-semibold transition ${inQueue ? 'bg-blue-600 text-white' : 'bg-blue-50 text-blue-700 hover:bg-blue-100'}">
+                            class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${inQueue ? 'bg-blue-600 text-white' : 'bg-blue-50 text-blue-700 hover:bg-blue-100'}"
+                            style="white-space: nowrap;">
                         ${inQueue ? '<i class="fas fa-check mr-1"></i>Antre' : '<i class="fas fa-plus mr-1"></i>Pilih'}
                     </button>
                 </div>
@@ -553,7 +592,7 @@
         if (!banner || !label || !badge) return;
 
         if (item) {
-            banner.className = 'rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2';
+            banner.className = 'rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2';
             label.textContent = `${item.nama} (${item.pppoe})`;
             badge.classList.remove('hidden');
             badge.textContent = (item.latitude && item.longitude)
@@ -563,7 +602,7 @@
                 ? 'px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-700'
                 : 'px-2.5 py-1 rounded-full text-[11px] font-semibold bg-blue-100 text-blue-700';
         } else {
-            banner.className = 'rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2';
+            banner.className = 'rounded-xl border border-gray-200 bg-gray-50 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2';
             label.textContent = 'Belum ada pelanggan aktif dipilih';
             badge.classList.add('hidden');
         }
@@ -573,7 +612,7 @@
         document.querySelectorAll('[data-queue-card]').forEach(function(card) {
             const isAct = Number(card.dataset.queueCard) === activeQueueId;
             card.classList.toggle('border-blue-500', isAct);
-            card.classList.toggle('bg-blue-50/40', isAct);
+            card.classList.toggle('bg-blue-50', isAct);
             card.classList.toggle('ring-2', isAct);
             card.classList.toggle('ring-blue-200', isAct);
             card.classList.toggle('border-gray-200', !isAct);
@@ -627,7 +666,7 @@
 
             const card = document.createElement('div');
             card.dataset.queueCard = item.id;
-            card.className = `rounded-xl border p-3 space-y-2.5 transition ${isActive ? 'border-blue-500 bg-blue-50/40 ring-2 ring-blue-200' : 'border-gray-200 bg-white'}`;
+            card.className = `rounded-xl border p-3 space-y-2.5 transition ${isActive ? 'border-blue-500 bg-blue-50 ring-2 ring-blue-200' : 'border-gray-200 bg-white'}`;
 
             card.innerHTML = `
                 <div class="flex items-start justify-between gap-2 cursor-pointer" data-queue-focus>

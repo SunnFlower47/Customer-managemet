@@ -9,6 +9,35 @@
         padding: 0 !important;
         overflow: hidden !important;
     }
+    .searchable-select-panel {
+        position: fixed !important;
+        z-index: 9999 !important;
+        background: #ffffff;
+        border: 1px solid #e5e7eb;
+        border-radius: 0.75rem;
+        box-shadow: 0 20px 45px rgba(15, 23, 42, 0.22);
+        overflow: hidden;
+    }
+    .searchable-select-panel.hidden {
+        display: none !important;
+    }
+    .searchable-select-search-icon {
+        position: absolute;
+        left: 0.75rem;
+        top: 50%;
+        transform: translateY(-50%);
+        pointer-events: none;
+    }
+    .searchable-select-search-input {
+        padding-left: 2rem !important;
+        padding-right: 2rem !important;
+    }
+    .searchable-select-search-clear {
+        position: absolute;
+        right: 0.5rem;
+        top: 50%;
+        transform: translateY(-50%);
+    }
 </style>
 <script>
 (function() {
@@ -105,23 +134,23 @@
         trigger.appendChild(rightControls);
 
         var panel = document.createElement('div');
-        panel.className = 'hidden absolute left-0 right-0 z-[70] bg-white border border-gray-200 rounded-xl shadow-xl overflow-hidden';
+        panel.className = 'hidden searchable-select-panel';
 
         var searchWrap = document.createElement('div');
-        searchWrap.className = 'p-2 border-b border-gray-100 bg-gray-50/80';
+        searchWrap.className = 'p-2 border-b border-gray-100 bg-gray-50';
         var searchInner = document.createElement('div');
         searchInner.className = 'relative';
         var searchIcon = document.createElement('i');
-        searchIcon.className = 'fas fa-search text-xs text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none';
+        searchIcon.className = 'fas fa-search text-xs text-gray-400 searchable-select-search-icon';
         var searchInput = document.createElement('input');
         searchInput.type = 'text';
         searchInput.autocomplete = 'off';
         searchInput.placeholder = searchPlaceholder;
-        searchInput.className = 'w-full pl-8 pr-8 py-2 text-xs sm:text-sm bg-white border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500';
+        searchInput.className = 'w-full py-2 text-xs sm:text-sm bg-white border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 searchable-select-search-input';
 
         var searchClearBtn = document.createElement('button');
         searchClearBtn.type = 'button';
-        searchClearBtn.className = 'hidden absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-xs px-1';
+        searchClearBtn.className = 'hidden text-gray-400 hover:text-gray-600 text-xs px-1 searchable-select-search-clear';
         searchClearBtn.innerHTML = '<i class="fas fa-times-circle"></i>';
         searchClearBtn.addEventListener('click', function() {
             searchInput.value = '';
@@ -242,14 +271,20 @@
 
         function positionPanel() {
             var rect = trigger.getBoundingClientRect();
+            if (!rect.width && !rect.height) {
+                closeActiveDropdown();
+                return;
+            }
             var spaceBelow = window.innerHeight - rect.bottom;
             var spaceAbove = rect.top;
+            panel.style.left = Math.max(8, rect.left) + 'px';
+            panel.style.width = Math.min(rect.width, window.innerWidth - 16) + 'px';
             if (spaceBelow < 290 && spaceAbove > spaceBelow) {
                 panel.style.top = 'auto';
-                panel.style.bottom = 'calc(100% + 4px)';
+                panel.style.bottom = Math.max(8, window.innerHeight - rect.top + 4) + 'px';
             } else {
                 panel.style.bottom = 'auto';
-                panel.style.top = 'calc(100% + 4px)';
+                panel.style.top = Math.min(window.innerHeight - 60, rect.bottom + 4) + 'px';
             }
         }
 
@@ -265,7 +300,7 @@
             panel.classList.remove('hidden');
             chevron.classList.add('rotate-180');
             trigger.setAttribute('aria-expanded', 'true');
-            activeDropdown = { wrapper: wrapper, panel: panel, trigger: trigger, chevron: chevron };
+            activeDropdown = { wrapper: wrapper, panel: panel, trigger: trigger, chevron: chevron, positionPanel: positionPanel };
             setTimeout(function() {
                 searchInput.focus();
             }, 10);
@@ -360,6 +395,18 @@
             closeActiveDropdown();
         }
     });
+
+    window.addEventListener('resize', function() {
+        if (activeDropdown) {
+            activeDropdown.positionPanel();
+        }
+    });
+
+    window.addEventListener('scroll', function(e) {
+        if (activeDropdown && !activeDropdown.panel.contains(e.target)) {
+            activeDropdown.positionPanel();
+        }
+    }, true);
 
     window.initSearchableSelects = function(root) {
         var container = root || document;

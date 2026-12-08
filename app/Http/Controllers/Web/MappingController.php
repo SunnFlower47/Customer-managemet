@@ -7,6 +7,7 @@ use App\Models\Odp;
 use App\Models\Odc;
 use App\Models\Pelanggan;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class MappingController extends BaseController
 {
@@ -147,12 +148,91 @@ class MappingController extends BaseController
     }
 
     /**
+     * Halaman khusus batch tambah/ubah koordinat pelanggan.
+     */
+    public function batchLocation()
+    {
+        $odps = Odp::orderBy('kode_odp')
+            ->orderBy('nama')
+            ->get(['id', 'kode_odp', 'nama', 'latitude', 'longitude', 'status', 'kapasitas', 'port_terpakai']);
+
+        $unmappedCount = Pelanggan::where(function ($q) {
+            $q->whereNull('latitude')->orWhereNull('longitude');
+        })->count();
+
+        return view('mapping.batch', compact('odps', 'unmappedCount'));
+    }
+
+    /**
+     * Simpan koordinat banyak pelanggan sekaligus (batch).
+     */
+    public function saveBatchLocations(Request $request)
+    {
+        $validated = $request->validate([
+            'items' => 'required|array|min:1|max:100',
+            'items.*.id' => 'required|integer|exists:pelanggans,id',
+            'items.*.latitude' => 'required|numeric|between:-90,90',
+            'items.*.longitude' => 'required|numeric|between:-180,180',
+            'items.*.odp_id' => 'nullable|integer|exists:odps,id',
+        ]);
+
+        $savedIds = [];
+        $affectedOdpIds = [];
+
+        DB::transaction(function () use ($validated, &$savedIds, &$affectedOdpIds) {
+            $ids = collect($validated['items'])->pluck('id')->unique()->all();
+            $pelanggans = Pelanggan::whereIn('id', $ids)->get()->keyBy('id');
+
+            foreach ($validated['items'] as $item) {
+                $pelanggan = $pelanggans->get($item['id']);
+                if (!$pelanggan) {
+                    continue;
+                }
+
+                $oldOdpId = $pelanggan->odp_id;
+                $newOdpId = array_key_exists('odp_id', $item) ? ($item['odp_id'] ?: null) : $oldOdpId;
+
+                $pelanggan->update([
+                    'latitude' => $item['latitude'],
+                    'longitude' => $item['longitude'],
+                    'odp_id' => $newOdpId,
+                ]);
+
+                $savedIds[] = $pelanggan->id;
+                if ($oldOdpId) {
+                    $affectedOdpIds[] = $oldOdpId;
+                }
+                if ($newOdpId) {
+                    $affectedOdpIds[] = $newOdpId;
+                }
+            }
+
+            foreach (array_unique($affectedOdpIds) as $odpId) {
+                Odp::find($odpId)?->syncPortTerpakai();
+            }
+        });
+
+        $unmappedCount = Pelanggan::where(function ($q) {
+            $q->whereNull('latitude')->orWhereNull('longitude');
+        })->count();
+
+        return response()->json([
+            'success' => true,
+            'saved_count' => count($savedIds),
+            'saved_ids' => $savedIds,
+            'unmapped_count' => $unmappedCount,
+            'message' => count($savedIds) . ' koordinat pelanggan berhasil disimpan.',
+        ]);
+    }
+
+    /**
      * Search pelanggans for mapping (prioritize unmapped customers as recommendations)
      */
     public function searchPelanggans(Request $request)
     {
         $search = trim((string) $request->get('search', ''));
         $onlyUnmapped = $request->boolean('unmapped', false);
+        $odpFilter = $request->get('odp_id');
 
         $query = Pelanggan::with('odp:id,kode_odp,nama,latitude,longitude')
             ->select('id', 'nama', 'pppoe', 'no_hp', 'alamat', 'status', 'latitude', 'longitude', 'odp_id');
@@ -161,6 +241,12 @@ class MappingController extends BaseController
             $query->where(function ($q) {
                 $q->whereNull('latitude')->orWhereNull('longitude');
             });
+        }
+
+        if ($odpFilter === 'unassigned') {
+            $query->whereNull('odp_id');
+        } elseif (!empty($odpFilter) && is_numeric($odpFilter)) {
+            $query->where('odp_id', (int) $odpFilter);
         }
 
         if ($search !== '') {
@@ -172,11 +258,13 @@ class MappingController extends BaseController
             });
         }
 
+        $limit = max(1, min(50, (int) $request->get('limit', 20)));
+
         $pelanggans = $query
             ->orderByRaw('CASE WHEN latitude IS NULL OR longitude IS NULL THEN 0 ELSE 1 END')
             ->orderByRaw("CASE status WHEN 'aktif' THEN 0 WHEN 'bayar double' THEN 1 WHEN 'isolir' THEN 2 ELSE 3 END")
             ->orderBy('nama')
-            ->limit(30)
+            ->limit($limit)
             ->get();
 
         $unmappedCount = Pelanggan::where(function ($q) {

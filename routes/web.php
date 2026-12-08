@@ -467,8 +467,10 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/mikrotiks/{mikrotik}/search-pppoe', [MikrotikController::class, 'searchPppoe'])->name('mikrotiks.search-pppoe');
     });
 
-    // Mapping - Update pelanggan location (Admin only)
-    Route::middleware(['permission:manage-mapping'])->group(function () {
+    // Mapping - Update pelanggan location (Admin / Editor)
+    Route::middleware(['permission:manage-mapping|edit-pelanggan'])->group(function () {
+        Route::get('/mapping/batch-location', [MappingController::class, 'batchLocation'])->name('mapping.batch-location');
+        Route::post('/mapping/batch-location', [MappingController::class, 'saveBatchLocations'])->name('mapping.batch-location.store');
         Route::put('/mapping/pelanggans/{pelanggan}/location', [MappingController::class, 'updatePelangganLocation'])->name('mapping.update-pelanggan-location');
     });
 

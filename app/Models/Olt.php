@@ -70,7 +70,7 @@ class Olt extends Model
     }
 
     /**
-     * Encrypt password before saving
+     * Encrypt password before saving (single layer only; never double-encrypt existing payload)
      */
     public function setPasswordAttribute($value)
     {
@@ -84,10 +84,19 @@ class Olt extends Model
      */
     public function getDecryptedPasswordAttribute()
     {
-        try {
-            return $this->attributes['password'] ? decrypt($this->attributes['password']) : null;
-        } catch (\Exception $e) {
+        $raw = $this->attributes['password'] ?? null;
+        if (empty($raw)) {
             return null;
+        }
+
+        try {
+            return decrypt($raw);
+        } catch (\Throwable $e) {
+            try {
+                return \Illuminate\Support\Facades\Crypt::decryptString($raw);
+            } catch (\Throwable $e2) {
+                return null;
+            }
         }
     }
 

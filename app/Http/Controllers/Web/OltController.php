@@ -123,10 +123,8 @@ class OltController extends BaseController
 
             $data = $validated;
 
-            // Encrypt password if provided
-            if (!empty($data['password'])) {
-                $data['password'] = encrypt($data['password']);
-            } else {
+            // Password encryption is handled solely by Olt::setPasswordAttribute mutator
+            if (empty($data['password'])) {
                 unset($data['password']);
             }
 
@@ -180,11 +178,6 @@ class OltController extends BaseController
      */
     public function edit(Olt $olt)
     {
-        // Decrypt password for editing
-        if ($olt->password) {
-            $olt->password = $olt->decrypted_password;
-        }
-
         $supportedVendors = OltDriverFactory::getSupportedVendors();
         return view('olts.edit', compact('olt', 'supportedVendors'));
     }
@@ -194,6 +187,10 @@ class OltController extends BaseController
      */
     public function update(Request $request, Olt $olt)
     {
+        $passwordRequiredRule = empty($olt->password)
+            ? 'nullable|string|required_if:connection_type,telnet|required_if:connection_type,ssh|required_if:connection_type,api'
+            : 'nullable|string';
+
         $validated = $request->validate([
             'kode_olt' => 'required|string|max:255|unique:olts,kode_olt,' . $olt->id,
             'nama' => 'required|string|max:255',
@@ -211,15 +208,13 @@ class OltController extends BaseController
             'total_ports' => 'nullable|integer|min:0',
             'api_endpoint' => 'nullable|url|required_if:connection_type,api',
             'username' => 'nullable|string|required_if:connection_type,telnet|required_if:connection_type,ssh|required_if:connection_type,api',
-            'password' => 'nullable|string|required_if:connection_type,telnet|required_if:connection_type,ssh|required_if:connection_type,api',
+            'password' => $passwordRequiredRule,
         ]);
 
         $data = $validated;
 
-        // Encrypt password if provided and changed
-        if (!empty($data['password']) && $data['password'] !== $olt->decrypted_password) {
-            $data['password'] = encrypt($data['password']);
-        } else {
+        // Password encryption is handled solely by Olt::setPasswordAttribute mutator
+        if (empty($data['password']) || $data['password'] === $olt->decrypted_password) {
             unset($data['password']); // Keep existing encrypted password
         }
 

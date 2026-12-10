@@ -9,11 +9,17 @@ use App\Services\TelegramService;
 use App\Services\TelegramSettingService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 
 class TelegramSettingController extends Controller
 {
     public function update(Request $request, TelegramSettingService $settings): RedirectResponse
     {
+        if (!Schema::hasTable('telegram_settings')) {
+            return redirect()
+                ->route('settings.index', ['tab' => 'telegram'])
+                ->with('error', 'Tabel telegram_settings belum tersedia di database. Jalankan: php artisan migrate');
+        }
         $validated = $request->validate([
             'mode' => 'required|in:webhook,polling',
             'alert_cooldown_seconds' => 'required|integer|min:0|max:86400',
@@ -117,6 +123,12 @@ class TelegramSettingController extends Controller
 
     public function unlinkUser(User $user, TelegramLinkService $linkService): RedirectResponse
     {
+        if (!Schema::hasColumn('users', 'telegram_chat_id')) {
+            return redirect()
+                ->route('settings.index', ['tab' => 'telegram'])
+                ->with('error', 'Kolom telegram_chat_id belum tersedia. Jalankan: php artisan migrate');
+        }
+
         $linkService->unlinkUser($user);
 
         return redirect()

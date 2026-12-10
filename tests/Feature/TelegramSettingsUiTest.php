@@ -210,6 +210,27 @@ class TelegramSettingsUiTest extends TestCase
         $response = $this->actingAs($admin)->get('/settings?tab=telegram');
         $response->assertStatus(200);
         $response->assertSee('Migrasi Database Telegram Belum Dijalankan');
+
+        $this->actingAs($admin)
+            ->post('/telegram/link-code')
+            ->assertRedirect()
+            ->assertSessionHas('error');
+
+        $this->actingAs($admin)
+            ->put('/settings/telegram', [
+                'mode' => 'polling',
+                'alert_cooldown_seconds' => 300,
+                'alert_anti_flap_polls' => 2,
+                'alert_anti_flap_minutes' => 0,
+                'mikrotik_down_consecutive_failures' => 3,
+                'mass_outage_threshold' => 3,
+                'mass_outage_window_seconds' => 120,
+                'action_rate_limit_per_hour' => 20,
+                'confirmation_ttl_seconds' => 60,
+                'link_token_ttl_minutes' => 10,
+            ])
+            ->assertRedirect(route('settings.index', ['tab' => 'telegram']))
+            ->assertSessionHas('error');
     }
 
     protected function createOltContext(): array

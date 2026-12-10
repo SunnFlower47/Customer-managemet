@@ -13,6 +13,18 @@
             </p>
         </div>
 
+        @if(!($schemaReady ?? true))
+            <div class="bg-amber-50 border border-amber-200 text-amber-900 px-4 py-3 rounded-xl text-xs">
+                Migrasi database Telegram belum dijalankan. Jalankan <code>php artisan migrate</code> terlebih dahulu.
+            </div>
+        @endif
+
+        @if(session('error'))
+            <div class="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl text-sm">
+                {{ session('error') }}
+            </div>
+        @endif
+
         @if(session('success'))
             <div class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-xl text-sm">
                 {{ session('success') }}

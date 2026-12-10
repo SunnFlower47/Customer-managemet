@@ -5,16 +5,22 @@ namespace App\Listeners\Telegram;
 use App\Events\OnuAlertTriggered;
 use App\Jobs\SendTelegramAlertJob;
 use App\Services\AlertStateService;
+use App\Services\TelegramSettingService;
 use App\Support\TelegramAlertFormatter;
 
 class SendOnuTelegramAlertListener
 {
-    public function __construct(protected AlertStateService $alertStates)
-    {
+    public function __construct(
+        protected AlertStateService $alertStates,
+        protected TelegramSettingService $settings
+    ) {
     }
 
     public function handle(OnuAlertTriggered $event): void
     {
+        if (!$this->settings->isCategoryEnabled('notify_onu_alerts')) {
+            return;
+        }
         $onu = $event->onu->loadMissing(['olt', 'odp', 'pelanggan']);
 
         if ($event->eventType === 'recovered') {

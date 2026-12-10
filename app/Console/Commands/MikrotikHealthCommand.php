@@ -6,6 +6,7 @@ use App\Jobs\SendTelegramAlertJob;
 use App\Models\Mikrotik;
 use App\Services\AlertStateService;
 use App\Services\MikrotikService;
+use App\Services\TelegramSettingService;
 use App\Support\TelegramAlertFormatter;
 use Illuminate\Console\Command;
 
@@ -15,7 +16,7 @@ class MikrotikHealthCommand extends Command
 
     protected $description = 'Check connectivity health of active MikroTik routers and emit DOWN (after 3 failures) / UP alerts';
 
-    public function handle(AlertStateService $alertStates): int
+    public function handle(AlertStateService $alertStates, TelegramSettingService $settings): int
     {
         $routers = Mikrotik::where('is_active', true)->get();
 
@@ -23,8 +24,9 @@ class MikrotikHealthCommand extends Command
             return self::SUCCESS;
         }
 
-        $requiredFailures = max(1, (int) config('telegram.alert.mikrotik_down_consecutive_failures', 3));
-        $cooldown = max(0, (int) config('telegram.alert.cooldown_seconds', 300));
+        $alertsEnabled = $settings->isCategoryEnabled('notify_mikrotik_health');
+        $requiredFailures = max(1, (int) $settings->get('mikrotik_down_consecutive_failures', 3));
+        $cooldown = max(0, (int) $settings->get('alert_cooldown_seconds', 300));
 
         foreach ($routers as $router) {
             /** @var MikrotikService $service */
@@ -39,7 +41,7 @@ class MikrotikHealthCommand extends Command
                 ]);
 
                 $recovery = $alertStates->evaluateRecovery("mikrotik:{$router->id}:health");
-                if ($recovery['should_send_recovery']) {
+                if ($alertsEnabled && $recovery['should_send_recovery']) {
                     $affectedCount = $router->pelanggans()->count();
                     $affectedNames = $router->pelanggans()->orderBy('nama')->limit(10)->pluck('nama');
 
@@ -72,7 +74,7 @@ class MikrotikHealthCommand extends Command
                 ['error' => $errorMessage]
             );
 
-            if ($eval['should_send']) {
+            if ($alertsEnabled && $eval['should_send']) {
                 $affectedCount = $router->pelanggans()->count();
                 $affectedNames = $router->pelanggans()->orderBy('nama')->limit(10)->pluck('nama');
 

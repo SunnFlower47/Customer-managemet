@@ -15,6 +15,37 @@ class TelegramService
         return trim((string) config('telegram.bot_token', '')) !== '';
     }
 
+    public function getMe(): array
+    {
+        return $this->request('getMe');
+    }
+
+    public function getWebhookInfo(): array
+    {
+        return $this->request('getWebhookInfo');
+    }
+
+    public function setWebhook(string $url, ?string $secretToken = null): array
+    {
+        $payload = [
+            'url' => $url,
+            'allowed_updates' => ['message', 'callback_query'],
+        ];
+
+        if ($secretToken !== null && $secretToken !== '') {
+            $payload['secret_token'] = $secretToken;
+        }
+
+        return $this->request('setWebhook', $payload);
+    }
+
+    public function deleteWebhook(bool $dropPendingUpdates = false): array
+    {
+        return $this->request('deleteWebhook', [
+            'drop_pending_updates' => $dropPendingUpdates,
+        ]);
+    }
+
     /**
      * Send a message to a Telegram chat, splitting payloads larger than 4096 characters.
      */

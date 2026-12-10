@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Jobs\SendTelegramAlertJob;
 use App\Models\Pembayaran;
 use App\Services\AlertStateService;
+use App\Services\TelegramSettingService;
 use App\Support\BillingDueDateHelper;
 use App\Support\TelegramAlertFormatter;
 use Illuminate\Console\Command;
@@ -15,8 +16,11 @@ class SendOverdueSummaryCommand extends Command
 
     protected $description = 'Send daily Telegram summary of overdue unpaid customer bills (non-spam summary)';
 
-    public function handle(AlertStateService $alertStates): int
+    public function handle(AlertStateService $alertStates, TelegramSettingService $settings): int
     {
+        if (!$settings->isCategoryEnabled('notify_overdue_summary')) {
+            return self::SUCCESS;
+        }
         $key = 'billing:overdue_summary:' . today()->toDateString();
         if (!$alertStates->shouldSendWithCooldown($key, 3600 * 12)) {
             $this->info('Overdue summary already sent today.');

@@ -7,22 +7,29 @@ use App\Events\OltUnreachable;
 use App\Jobs\SendTelegramAlertJob;
 use App\Models\Onu;
 use App\Services\AlertStateService;
+use App\Services\TelegramSettingService;
 use App\Support\TelegramAlertFormatter;
 
 class SendOltTelegramAlertListener
 {
-    public function __construct(protected AlertStateService $alertStates)
-    {
+    public function __construct(
+        protected AlertStateService $alertStates,
+        protected TelegramSettingService $settings
+    ) {
     }
 
     public function handleUnreachable(OltUnreachable $event): void
     {
+        if (!$this->settings->isCategoryEnabled('notify_olt_alerts')) {
+            return;
+        }
+
         $olt = $event->olt;
         $eval = $this->alertStates->evaluateFailure(
             "olt:{$olt->id}:unreachable",
-            max(1, (int) config('telegram.alert.anti_flap_polls', 1)),
-            max(0, (int) config('telegram.alert.anti_flap_minutes', 0)),
-            max(0, (int) config('telegram.alert.cooldown_seconds', 300)),
+            max(1, (int) $this->settings->get('alert_anti_flap_polls', 1)),
+            max(0, (int) $this->settings->get('alert_anti_flap_minutes', 0)),
+            max(0, (int) $this->settings->get('alert_cooldown_seconds', 300)),
             ['reason' => $event->reason]
         );
 
@@ -55,7 +62,7 @@ class SendOltTelegramAlertListener
         $olt = $event->olt;
         $eval = $this->alertStates->evaluateRecovery("olt:{$olt->id}:unreachable");
 
-        if (!$eval['should_send_recovery']) {
+        if (!$eval['should_send_recovery'] || !$this->settings->isCategoryEnabled('notify_olt_alerts')) {
             return;
         }
 

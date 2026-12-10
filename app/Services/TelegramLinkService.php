@@ -17,7 +17,7 @@ class TelegramLinkService
             ->delete();
 
         $code = Str::upper(Str::random(8));
-        $ttl = max(1, (int) config('telegram.link_token_ttl_minutes', 10));
+        $ttl = max(1, (int) app(TelegramSettingService::class)->get('link_token_ttl_minutes', 10));
         $expiresAt = now()->addMinutes($ttl);
 
         TelegramLinkToken::create([

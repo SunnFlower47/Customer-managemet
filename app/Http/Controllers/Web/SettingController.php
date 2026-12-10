@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Web;
 use App\Http\Controllers\Controller;
 use App\Models\CompanyProfile;
 use App\Models\User;
+use App\Services\TelegramSettingService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
@@ -24,18 +25,30 @@ class SettingController extends Controller
     /**
      * Show settings dashboard
      */
-    public function index()
+    public function index(TelegramSettingService $telegramSettingService)
     {
         $companyProfile = CompanyProfile::first();
         $backups = $this->getBackupFiles();
         $roles = Role::with('permissions')->get();
         $permissions = Permission::all();
+        $telegramSettings = $telegramSettingService->getEffective();
+        $telegramEnvStatus = [
+            'has_bot_token' => trim((string) config('telegram.bot_token', '')) !== '',
+            'has_webhook_secret' => trim((string) config('telegram.webhook_secret', '')) !== '',
+            'webhook_url' => url('/api/telegram/webhook'),
+        ];
+        $telegramLinkedUsers = User::whereNotNull('telegram_chat_id')
+            ->orderBy('name')
+            ->get(['id', 'name', 'email', 'role', 'telegram_chat_id', 'telegram_linked_at']);
 
         return view('settings.index', [
             'companyProfile' => $companyProfile,
             'roles' => $roles,
             'permissions' => $permissions,
             'backups' => $backups,
+            'telegramSettings' => $telegramSettings,
+            'telegramEnvStatus' => $telegramEnvStatus,
+            'telegramLinkedUsers' => $telegramLinkedUsers,
         ]);
     }
 

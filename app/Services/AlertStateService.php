@@ -127,11 +127,12 @@ class AlertStateService
     public function processOnuDown(Onu $onu, string $eventType): array
     {
         $now = now();
-        $windowSeconds = max(10, (int) config('telegram.alert.mass_outage_window_seconds', 120));
-        $massThreshold = max(2, (int) config('telegram.alert.mass_outage_threshold', 3));
-        $antiFlapPolls = max(1, (int) config('telegram.alert.anti_flap_polls', 1));
-        $antiFlapMinutes = max(0, (int) config('telegram.alert.anti_flap_minutes', 0));
-        $cooldownSeconds = max(0, (int) config('telegram.alert.cooldown_seconds', 300));
+        $settings = app(TelegramSettingService::class);
+        $windowSeconds = max(10, (int) $settings->get('mass_outage_window_seconds', 120));
+        $massThreshold = max(2, (int) $settings->get('mass_outage_threshold', 3));
+        $antiFlapPolls = max(1, (int) $settings->get('alert_anti_flap_polls', 1));
+        $antiFlapMinutes = max(0, (int) $settings->get('alert_anti_flap_minutes', 0));
+        $cooldownSeconds = max(0, (int) $settings->get('alert_cooldown_seconds', 300));
 
         $onu->loadMissing(['olt', 'odp', 'pelanggan']);
 

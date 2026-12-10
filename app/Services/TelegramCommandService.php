@@ -19,8 +19,10 @@ class TelegramCommandService
     public function __construct(
         protected TelegramService $telegram,
         protected TelegramLinkService $linkService,
-        protected IsolirService $isolirService
+        protected IsolirService $isolirService,
+        protected ?TelegramSettingService $settings = null
     ) {
+        $this->settings ??= app(TelegramSettingService::class);
     }
 
     public function handleUpdate(array $update): void
@@ -166,7 +168,7 @@ class TelegramCommandService
         }
 
         if ($this->isHourlyActionLimitExceeded($user)) {
-            $limit = (int) config('telegram.action_rate_limit_per_hour', 20);
+            $limit = (int) $this->settings->get('action_rate_limit_per_hour', 20);
             $this->replyCallback($callbackId, $chatId, $messageId, "⏳ Batas {$limit} aksi/jam tercapai.", true);
             return;
         }
@@ -449,7 +451,7 @@ class TelegramCommandService
         }
 
         if ($this->isHourlyActionLimitExceeded($user)) {
-            $limit = (int) config('telegram.action_rate_limit_per_hour', 20);
+            $limit = (int) $this->settings->get('action_rate_limit_per_hour', 20);
             $this->telegram->sendMessage($chatId, "⏳ Batas {$limit} aksi isolir/unisolir per jam tercapai.");
             return;
         }
@@ -492,7 +494,7 @@ class TelegramCommandService
 
         /** @var Pelanggan $pelanggan */
         $pelanggan = $exactMatches->first();
-        $ttlSeconds = max(15, (int) config('telegram.confirmation_ttl_seconds', 60));
+        $ttlSeconds = max(15, (int) $this->settings->get('confirmation_ttl_seconds', 60));
         $token = Str::random(32);
 
         TelegramConfirmation::create([
@@ -548,7 +550,7 @@ class TelegramCommandService
 
     protected function isHourlyActionLimitExceeded(User $user): bool
     {
-        $limit = max(1, (int) config('telegram.action_rate_limit_per_hour', 20));
+        $limit = max(1, (int) $this->settings->get('action_rate_limit_per_hour', 20));
         $count = AuditTrail::where('user_id', $user->id)
             ->where('tags', 'telegram_bot')
             ->whereIn('event', ['telegram_isolir', 'telegram_unisolir'])

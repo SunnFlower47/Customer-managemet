@@ -7,16 +7,22 @@ use App\Events\IsolirFailed;
 use App\Events\PelangganIsolated;
 use App\Jobs\SendTelegramAlertJob;
 use App\Services\AlertStateService;
+use App\Services\TelegramSettingService;
 use App\Support\TelegramAlertFormatter;
 
 class SendIsolirTelegramListener
 {
-    public function __construct(protected AlertStateService $alertStates)
-    {
+    public function __construct(
+        protected AlertStateService $alertStates,
+        protected TelegramSettingService $settings
+    ) {
     }
 
     public function handleIsolated(PelangganIsolated $event): void
     {
+        if (!$this->settings->isCategoryEnabled('notify_isolir_events')) {
+            return;
+        }
         $pelanggan = $event->pelanggan->loadMissing(['mikrotik', 'odp']);
         $location = $this->resolveLocation($pelanggan);
 
@@ -34,6 +40,9 @@ class SendIsolirTelegramListener
 
     public function handleIsolirFailed(IsolirFailed $event): void
     {
+        if (!$this->settings->isCategoryEnabled('notify_isolir_events')) {
+            return;
+        }
         $pelanggan = $event->pelanggan->loadMissing(['mikrotik', 'odp']);
 
         if (!$this->alertStates->shouldSendWithCooldown("isolir_failed:{$pelanggan->id}:{$event->action}", 120)) {
@@ -54,6 +63,9 @@ class SendIsolirTelegramListener
 
     public function handleLimitExceeded(AutoIsolirLimitExceeded $event): void
     {
+        if (!$this->settings->isCategoryEnabled('notify_isolir_events')) {
+            return;
+        }
         if (!$this->alertStates->shouldSendWithCooldown('auto_isolir:limit_exceeded:' . today()->toDateString(), 1800)) {
             return;
         }

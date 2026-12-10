@@ -23,6 +23,7 @@ use App\Http\Controllers\Web\OdcController;
 use App\Http\Controllers\Web\MappingController;
 use App\Http\Controllers\Web\MikrotikController;
 use App\Http\Controllers\Web\TelegramLinkController;
+use App\Http\Controllers\Web\TelegramSettingController;
 
 /*
 |--------------------------------------------------------------------------
@@ -412,6 +413,13 @@ Route::middleware(['auth'])->group(function () {
         Route::put('/settings/roles/{role}', [WebSettingController::class, 'updateRole'])->name('settings.update-role');
         Route::post('/settings/roles/{role}/permissions', [WebSettingController::class, 'updateRolePermissions'])->name('settings.update-role-permissions');
         Route::delete('/settings/roles/{role}', [WebSettingController::class, 'deleteRole'])->name('settings.delete-role');
+
+        // Telegram Operational Settings (token/secret remain in .env)
+        Route::put('/settings/telegram', [TelegramSettingController::class, 'update'])->name('settings.telegram.update');
+        Route::post('/settings/telegram/test', [TelegramSettingController::class, 'testConnection'])->name('settings.telegram.test');
+        Route::post('/settings/telegram/webhook/sync', [TelegramSettingController::class, 'syncWebhook'])->name('settings.telegram.webhook.sync');
+        Route::post('/settings/telegram/webhook/delete', [TelegramSettingController::class, 'deleteWebhook'])->name('settings.telegram.webhook.delete');
+        Route::delete('/settings/telegram/linked-users/{user}', [TelegramSettingController::class, 'unlinkUser'])->name('settings.telegram.unlink-user');
     });
 
     // Database Backup (for dashboard)

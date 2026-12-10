@@ -44,12 +44,18 @@ class MikrotikController extends Controller
         $validated = $request->validate([
             'nama' => 'required|string|max:255',
             'ip_address' => 'required|ip',
-            'port' => 'required|integer',
+            'port' => 'required|integer|min:1|max:65535',
+            'use_ssl' => 'nullable|boolean',
+            'ssl_verify' => 'nullable|boolean',
+            'routeros_version' => 'nullable|in:v6,v7,v7.1+',
             'username' => 'required|string',
             'password' => 'required|string',
             'location' => 'nullable|string',
             'description' => 'nullable|string',
         ]);
+
+        $validated['use_ssl'] = $request->boolean('use_ssl');
+        $validated['ssl_verify'] = $request->has('ssl_verify') ? $request->boolean('ssl_verify') : true;
 
         $router = Mikrotik::create($validated);
 
@@ -72,12 +78,18 @@ class MikrotikController extends Controller
         $validated = $request->validate([
             'nama' => 'required|string|max:255',
             'ip_address' => 'required|ip',
-            'port' => 'required|integer',
+            'port' => 'required|integer|min:1|max:65535',
+            'use_ssl' => 'nullable|boolean',
+            'ssl_verify' => 'nullable|boolean',
+            'routeros_version' => 'nullable|in:v6,v7,v7.1+',
             'username' => 'required|string',
             'password' => 'nullable|string', // Nullable on update
             'location' => 'nullable|string',
             'description' => 'nullable|string',
         ]);
+
+        $validated['use_ssl'] = $request->boolean('use_ssl');
+        $validated['ssl_verify'] = $request->has('ssl_verify') ? $request->boolean('ssl_verify') : true;
 
         if (empty($validated['password'])) {
             unset($validated['password']);

@@ -249,6 +249,33 @@
                     @enderror
                 </div>
             </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4 p-4 rounded-xl bg-gray-50 border border-gray-200">
+                <label class="flex items-start gap-3 cursor-pointer">
+                    <input type="checkbox"
+                           name="use_ssl"
+                           value="1"
+                           {{ old('use_ssl') ? 'checked' : '' }}
+                           class="mt-1 h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded">
+                    <span>
+                        <span class="block text-sm font-semibold text-gray-700">Gunakan API-SSL (TLS port 8729)</span>
+                        <span class="block text-xs text-gray-500">Enkripsi koneksi RouterOS API memakai TLS.</span>
+                    </span>
+                </label>
+
+                <label class="flex items-start gap-3 cursor-pointer">
+                    <input type="hidden" name="ssl_verify" value="0">
+                    <input type="checkbox"
+                           name="ssl_verify"
+                           value="1"
+                           {{ old('ssl_verify', true) ? 'checked' : '' }}
+                           class="mt-1 h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded">
+                    <span>
+                        <span class="block text-sm font-semibold text-gray-700">Verifikasi Sertifikat SSL</span>
+                        <span class="block text-xs text-gray-500">Matikan hanya jika router memakai sertifikat self-signed di jaringan privat.</span>
+                    </span>
+                </label>
+            </div>
         </div>
 
         <!-- Autentikasi -->

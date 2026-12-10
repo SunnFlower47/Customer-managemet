@@ -16,6 +16,8 @@ class Mikrotik extends Model
         'nama',
         'ip_address',
         'port',
+        'use_ssl',
+        'ssl_verify',
         'username',
         'password',
         'routeros_version',
@@ -35,8 +37,15 @@ class Mikrotik extends Model
     protected $casts = [
         'is_active' => 'boolean',
         'port' => 'integer',
+        'use_ssl' => 'boolean',
+        'ssl_verify' => 'boolean',
         'last_connected_at' => 'datetime',
     ];
+
+    public function shouldUseSsl(): bool
+    {
+        return (bool) $this->use_ssl || (int) $this->port === 8729;
+    }
 
     // Encrypt password when setting
     public function setPasswordAttribute($value)

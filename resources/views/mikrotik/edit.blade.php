@@ -64,6 +64,18 @@
                     @error('port') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
 
+                <div class="col-span-1 md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-4 p-4 rounded-xl bg-gray-50 border border-gray-200">
+                    <label class="flex items-center gap-2 text-sm font-medium text-gray-700">
+                        <input type="checkbox" name="use_ssl" value="1" {{ old('use_ssl', $mikrotik->use_ssl) ? 'checked' : '' }} class="rounded border-gray-300 text-indigo-600">
+                        Gunakan API-SSL (TLS 8729)
+                    </label>
+                    <label class="flex items-center gap-2 text-sm font-medium text-gray-700">
+                        <input type="hidden" name="ssl_verify" value="0">
+                        <input type="checkbox" name="ssl_verify" value="1" {{ old('ssl_verify', $mikrotik->ssl_verify ?? true) ? 'checked' : '' }} class="rounded border-gray-300 text-indigo-600">
+                        Verifikasi Sertifikat SSL
+                    </label>
+                </div>
+
                 <!-- Auth -->
                 <div>
                     <label class="block text-sm font-semibold text-gray-700 mb-2">

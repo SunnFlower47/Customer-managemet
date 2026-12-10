@@ -16,6 +16,7 @@ class MikrotikService
     protected $debug = false;
     protected $error_no;
     protected $error_str;
+    protected bool $lastReadReceivedDone = false;
 
     /**
      * Connect to MikroTik Router
@@ -57,13 +58,37 @@ class MikrotikService
     }
 
     /**
-     * Open raw socket to MikroTik RouterOS API.
+     * Open raw socket to MikroTik RouterOS API (supports plaintext TCP 8728 and TLS 8729).
      *
      * @return resource|false
      */
     protected function openSocket(Mikrotik $router, int $timeout = 5)
     {
-        $target = "tcp://{$router->ip_address}:" . ($router->port ?? 8728);
+        $useSsl = $router->shouldUseSsl();
+        $defaultPort = $useSsl ? 8729 : 8728;
+        $port = $router->port ?? $defaultPort;
+        $scheme = $useSsl ? 'ssl' : 'tcp';
+        $target = "{$scheme}://{$router->ip_address}:{$port}";
+
+        if ($useSsl) {
+            $verify = $router->ssl_verify ?? true;
+            $context = stream_context_create([
+                'ssl' => [
+                    'verify_peer' => (bool) $verify,
+                    'verify_peer_name' => (bool) $verify,
+                    'allow_self_signed' => !(bool) $verify,
+                ],
+            ]);
+
+            return @stream_socket_client(
+                $target,
+                $this->error_no,
+                $this->error_str,
+                $timeout,
+                STREAM_CLIENT_CONNECT,
+                $context
+            );
+        }
 
         return @stream_socket_client(
             $target,
@@ -451,6 +476,10 @@ class MikrotikService
         ]);
         $response = $this->read();
 
+        if (!$this->lastReadReceivedDone) {
+            return false;
+        }
+
         $hasTrap = false;
         foreach ($response as $row) {
             if (isset($row['!trap'])) {
@@ -466,6 +495,9 @@ class MikrotikService
         // Fallback for old RouterOS challenge flow
         $this->write('/login');
         $challenge = $this->read();
+        if (!$this->lastReadReceivedDone) {
+            return false;
+        }
         $token = null;
 
         foreach ($challenge as $row) {
@@ -486,6 +518,9 @@ class MikrotikService
         ]);
 
         $response = $this->read();
+        if (!$this->lastReadReceivedDone) {
+            return false;
+        }
         foreach ($response as $row) {
             if (isset($row['!trap'])) {
                 return false;
@@ -542,6 +577,7 @@ class MikrotikService
     {
         $response = [];
         $current = null;
+        $this->lastReadReceivedDone = false;
 
         while (true) {
             $line = $this->readWord();
@@ -558,6 +594,7 @@ class MikrotikService
             }
 
             if ($line === '!done') {
+                $this->lastReadReceivedDone = true;
                 if (is_array($current) && !empty($current)) {
                     $response[] = $current;
                 }

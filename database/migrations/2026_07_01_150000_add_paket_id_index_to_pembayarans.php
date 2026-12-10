@@ -17,9 +17,14 @@ return new class extends Migration
      */
     public function up(): void
     {
-        $indexExists = fn($table, $name) => !empty(
-            DB::select("SHOW INDEX FROM `{$table}` WHERE Key_name = ?", [$name])
-        );
+        $indexExists = function ($table, $name) {
+            if (DB::getDriverName() === 'sqlite') {
+                return Schema::hasIndex($table, $name);
+            }
+            return !empty(
+                DB::select("SHOW INDEX FROM `{$table}` WHERE Key_name = ?", [$name])
+            );
+        };
 
         Schema::table('pembayarans', function (Blueprint $table) use ($indexExists) {
             // Index on paket_id alone

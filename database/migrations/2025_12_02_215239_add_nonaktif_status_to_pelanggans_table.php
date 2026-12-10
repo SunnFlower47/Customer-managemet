@@ -12,6 +12,10 @@ return new class extends Migration
      */
     public function up(): void
     {
+        if (DB::getDriverName() === 'sqlite') {
+            return;
+        }
+
         // Add 'nonaktif' to status enum
         DB::statement("ALTER TABLE pelanggans MODIFY COLUMN status ENUM('aktif', 'isolir', 'bayar double', 'nonaktif') DEFAULT 'aktif'");
     }
@@ -21,6 +25,10 @@ return new class extends Migration
      */
     public function down(): void
     {
+        if (DB::getDriverName() === 'sqlite') {
+            return;
+        }
+
         // Remove 'nonaktif' from status enum
         DB::statement("ALTER TABLE pelanggans MODIFY COLUMN status ENUM('aktif', 'isolir', 'bayar double') DEFAULT 'aktif'");
     }

@@ -14,6 +14,9 @@ return new class extends Migration
     {
         // Helper function to check if index exists
         $indexExists = function($table, $indexName) {
+            if (DB::getDriverName() === 'sqlite') {
+                return Schema::hasIndex($table, $indexName);
+            }
             $indexes = DB::select("SHOW INDEX FROM $table WHERE Key_name = ?", [$indexName]);
             return !empty($indexes);
         };

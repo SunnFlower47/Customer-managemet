@@ -22,29 +22,55 @@ class MikrotikService
      */
     public function connect(Mikrotik $router)
     {
+        if ($this->connected) {
+            $this->disconnect();
+        }
+
         $this->router = $router;
-        $this->socket = @fsockopen($router->ip_address, $router->port ?? 8728, $this->error_no, $this->error_str, 5);
+        $this->socket = $this->openSocket($router, 5);
 
         if (!$this->socket) {
             throw new Exception("Connection failed: {$this->error_str} ({$this->error_no})");
         }
 
+        @stream_set_timeout($this->socket, 10);
+
         // Login process
         if (!$this->login($router->username, $router->decrypted_password)) {
             fclose($this->socket);
+            $this->socket = null;
             throw new Exception("Authentication failed for user: {$router->username}");
         }
 
         $this->connected = true;
-        
+
         // Update status
-        $router->update([
-            'connection_status' => 'online',
-            'last_connected_at' => now(),
-            'last_error' => null
-        ]);
+        if ($router->exists) {
+            $router->update([
+                'connection_status' => 'online',
+                'last_connected_at' => now(),
+                'last_error' => null,
+            ]);
+        }
 
         return $this;
+    }
+
+    /**
+     * Open raw socket to MikroTik RouterOS API.
+     *
+     * @return resource|false
+     */
+    protected function openSocket(Mikrotik $router, int $timeout = 5)
+    {
+        $target = "tcp://{$router->ip_address}:" . ($router->port ?? 8728);
+
+        return @stream_socket_client(
+            $target,
+            $this->error_no,
+            $this->error_str,
+            $timeout
+        );
     }
 
     /**
@@ -79,15 +105,21 @@ class MikrotikService
     public function syncPppoeUsers(Mikrotik $router): array
     {
         try {
+            if ($this->connected && $this->router && $this->router->id !== $router->id) {
+                $this->disconnect();
+            }
+
             if (!$this->connected) {
                 $this->connect($router);
             }
 
             // Get Secrets (Users)
             $secrets = $this->comm('/ppp/secret/print');
-            
+            $this->assertNoTrap($secrets, 'Gagal membaca /ppp/secret');
+
             // Get Active Connections
             $activeConnections = $this->comm('/ppp/active/print');
+            $this->assertNoTrap($activeConnections, 'Gagal membaca /ppp/active');
             $activeMap = [];
             foreach ($activeConnections as $active) {
                 if (isset($active['name'])) {
@@ -97,6 +129,7 @@ class MikrotikService
 
             // Get PPP Profiles (for users that inherit remote-address from profile)
             $profiles = $this->comm('/ppp/profile/print');
+            $this->assertNoTrap($profiles, 'Gagal membaca /ppp/profile');
             $profileMap = [];
             foreach ($profiles as $profile) {
                 if (!empty($profile['name'])) {
@@ -107,18 +140,19 @@ class MikrotikService
             $syncedCount = 0;
             $newCount = 0;
             $updatedCount = 0;
+            $syncedUsernames = [];
 
-            // Mark all existing as inactive first (optional strategy, or just update synced_at)
-            // For now, we'll just update/create
-            
             foreach ($secrets as $secret) {
                 // Skip if name is empty
-                if (empty($secret['name'])) continue;
+                if (empty($secret['name'])) {
+                    continue;
+                }
 
                 $username = $secret['name'];
+                $syncedUsernames[] = $username;
                 $isActive = isset($activeMap[$username]);
                 $lastSeen = $isActive ? now() : null;
-                $macAddress = $isActive ? ($activeMap[$username]['caller-id'] ?? null) : null;
+                $macAddress = $activeMap[$username]['caller-id'] ?? null;
                 $profileName = $secret['profile'] ?? 'default';
                 $profileRemoteAddress = $profileMap[$profileName]['remote-address'] ?? null;
 
@@ -129,7 +163,7 @@ class MikrotikService
                 $remoteAddress = $activeMap[$username]['address']
                     ?? ($secret['remote-address'] ?? $profileRemoteAddress);
                 $status = ($secret['disabled'] ?? 'false') === 'true' ? 'disabled' : 'enabled';
-                
+
                 // Find or Create PPPoE User Record
                 $pppoeUser = MikrotikPppoeUser::updateOrCreate(
                     [
@@ -137,7 +171,7 @@ class MikrotikService
                         'username' => $username,
                     ],
                     [
-                        'password' => $secret['password'] ?? null, // Note: active/print doesn't show pw, secret/print might
+                        'password' => $secret['password'] ?? null,
                         'service' => $secret['service'] ?? 'pppoe',
                         'profile' => $profileName,
                         'local_address' => $secret['local-address'] ?? null,
@@ -184,18 +218,48 @@ class MikrotikService
                 $syncedCount++;
             }
 
+            // Remove stale PPPoE users that no longer exist on this router
+            $staleQuery = MikrotikPppoeUser::where('mikrotik_id', $router->id);
+            if (!empty($syncedUsernames)) {
+                $staleQuery->whereNotIn('username', $syncedUsernames);
+            }
+            $deletedCount = $staleQuery->delete();
+
+            // Mark unlinked customers on this router whose PPPoE no longer exists
+            $stalePelangganQuery = Pelanggan::where('mikrotik_id', $router->id);
+            if (!empty($syncedUsernames)) {
+                $stalePelangganQuery->whereNotIn('pppoe', $syncedUsernames);
+            }
+            $stalePelangganQuery->update([
+                'exists_in_mikrotik' => false,
+                'mikrotik_last_checked' => now(),
+            ]);
+
             return [
                 'success' => true,
                 'total' => $syncedCount,
                 'new' => $newCount,
-                'updated' => $updatedCount
+                'updated' => $updatedCount,
+                'deleted' => $deletedCount,
             ];
-
         } catch (Exception $e) {
+            if ($router->exists) {
+                $router->update([
+                    'connection_status' => 'error',
+                    'last_error' => $e->getMessage(),
+                ]);
+            }
+
             return [
                 'success' => false,
-                'message' => $e->getMessage()
+                'total' => 0,
+                'new' => 0,
+                'updated' => 0,
+                'deleted' => 0,
+                'message' => $e->getMessage(),
             ];
+        } finally {
+            $this->disconnect();
         }
     }
 

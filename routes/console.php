@@ -50,4 +50,5 @@ if (env('OLT_AUTO_SYNC_ENABLED', true)) {
 // MikroTik Sync - Sync PPPoE users every 10 minutes
 Schedule::command('mikrotik:sync')
     ->everyTenMinutes()
+    ->withoutOverlapping()
     ->description('Synchronize MikroTik PPPoE users with local database');

@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers\Web;
 
-use App\Http\Controllers\Controller;
+use App\Http\Controllers\Web\BaseController;
 use App\Models\Pembayaran;
 use App\Models\Pendapatan;
 use App\Models\Pengeluaran;
@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Carbon\Carbon;
 
-class LaporanController extends Controller
+class LaporanController extends BaseController
 {
 
     /**
@@ -21,7 +21,7 @@ class LaporanController extends Controller
      */
     public function pendapatan(Request $request)
     {
-        $user = Auth::user();
+        $isPenagih = $this->resolvePenagihScopeId() !== null;
 
         // Get filter parameters
         $bulan = $request->get('bulan');
@@ -29,16 +29,8 @@ class LaporanController extends Controller
 
         $hasPendapatanTable = Schema::hasTable('pendapatans');
 
-        // Base query for pembayarans
-        $pembayaranQuery = Pembayaran::query();
-
-        // If user is penagih, filter by their penagih_id
-        if ($user->role === 'penagih') {
-            $penagih = \App\Models\Penagih::where('user_id', $user->id)->first();
-            if ($penagih) {
-                $pembayaranQuery->where('penagih_id', $penagih->id);
-            }
-        }
+        // Base query for pembayarans (fail-closed if penagih)
+        $pembayaranQuery = $this->scopeQueryToAuthenticatedPenagih(Pembayaran::query());
 
         // Filter by month and year (only if specified)
         if ($bulan) {
@@ -51,7 +43,7 @@ class LaporanController extends Controller
         // Get income data - use the same query builder as pagination
         $totalPendapatanTagihan = (clone $pembayaranQuery)->where('status', 'lunas')->sum('jumlah');
         $totalPendapatanLain = 0;
-        if ($hasPendapatanTable) {
+        if ($hasPendapatanTable && !$isPenagih) {
             $pendapatanLainQuery = Pendapatan::query();
             if ($bulan) {
                 $pendapatanLainQuery->whereMonth('tanggal_pendapatan', $bulan);
@@ -101,12 +93,13 @@ class LaporanController extends Controller
         $pendapatanBulanSebelumnya = 0;
         if ($bulan && $tahun) {
             $bulanSebelumnya = Carbon::create($tahun, $bulan, 1)->subMonth();
-            $tagihanSebelumnya = Pembayaran::where('bulan_tagihan', $bulanSebelumnya->month)
+            $prevQuery = $this->scopeQueryToAuthenticatedPenagih(Pembayaran::query());
+            $tagihanSebelumnya = $prevQuery->where('bulan_tagihan', $bulanSebelumnya->month)
                 ->where('tahun_tagihan', $bulanSebelumnya->year)
                 ->where('status', 'lunas')
                 ->sum('jumlah');
             $lainSebelumnya = 0;
-            if ($hasPendapatanTable) {
+            if ($hasPendapatanTable && !$isPenagih) {
                 $lainSebelumnya = Pendapatan::whereMonth('tanggal_pendapatan', $bulanSebelumnya->month)
                     ->whereYear('tanggal_pendapatan', $bulanSebelumnya->year)
                     ->where('status', 'terkonfirmasi')

@@ -246,9 +246,18 @@ class WhatsAppController extends Controller
      */
     private function validateApiKey(string $apiKey): bool
     {
-        // You can store API keys in config or database
         $validApiKeys = config('api.valid_keys', []);
-        return in_array($apiKey, $validApiKeys);
+        if (empty($validApiKeys) || $apiKey === '') {
+            return false;
+        }
+
+        foreach ($validApiKeys as $validKey) {
+            if (is_string($validKey) && $validKey !== '' && hash_equals($validKey, $apiKey)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

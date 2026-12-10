@@ -113,30 +113,36 @@ Route::get('/', function () {
 
 // Customer Portal Routes (Public - Serve React App)
 Route::get('/customer-portal', function () {
-    $filePath = public_path('../customer-portal/build/index.html');
-    if (file_exists($filePath)) {
+    $filePath = realpath(base_path('../customer-portal/build/index.html'));
+    if ($filePath && is_file($filePath)) {
         return response()->file($filePath);
     }
     return response()->json(['error' => 'Customer portal not found'], 404);
-})->name('customer-portal.index');
+})->name('customer-portal.public');
 
-// Customer Portal Static Files
+// Customer Portal Static Files (protected against path traversal)
 Route::get('/customer-portal/static/{path}', function ($path) {
-    $filePath = public_path("../customer-portal/build/static/{$path}");
-    if (file_exists($filePath)) {
-        return response()->file($filePath);
+    $baseDir = realpath(base_path('../customer-portal/build/static'));
+    if ($baseDir === false) {
+        return response()->json(['error' => 'Static file not found'], 404);
     }
-    return response()->json(['error' => 'Static file not found'], 404);
+
+    $candidate = realpath($baseDir . DIRECTORY_SEPARATOR . ltrim((string) $path, '/\\'));
+    if ($candidate === false || !str_starts_with($candidate, $baseDir . DIRECTORY_SEPARATOR) || !is_file($candidate)) {
+        return response()->json(['error' => 'Static file not found'], 404);
+    }
+
+    return response()->file($candidate);
 })->where('path', '.*');
 
 // Customer Portal SPA Routes (catch all)
-Route::get('/customer-portal/*', function () {
-    $filePath = public_path('../customer-portal/build/index.html');
-    if (file_exists($filePath)) {
+Route::get('/customer-portal/{any}', function () {
+    $filePath = realpath(base_path('../customer-portal/build/index.html'));
+    if ($filePath && is_file($filePath)) {
         return response()->file($filePath);
     }
     return response()->json(['error' => 'Customer portal not found'], 404);
-})->name('customer-portal.spa');
+})->where('any', '.*')->name('customer-portal.spa');
 
 Route::get('/login', [WebAuthController::class, 'showLoginForm'])->name('login');
 Route::post('/login', [WebAuthController::class, 'login']);
@@ -548,12 +554,24 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/olts/{olt}/test-connection', [\App\Http\Controllers\Web\OltController::class, 'testConnection'])->name('olts.test-connection');
     });
 
-    // MikroTik Routes
-    Route::resource('mikrotik', App\Http\Controllers\Web\MikrotikController::class);
-    Route::post('mikrotik/{mikrotik}/test-connection', [App\Http\Controllers\Web\MikrotikController::class, 'testConnection'])->name('mikrotik.test');
-    Route::post('mikrotik/{mikrotik}/sync', [App\Http\Controllers\Web\MikrotikController::class, 'sync'])->name('mikrotik.sync');
-    Route::get('mikrotik/{mikrotik}/unmapped', [App\Http\Controllers\Web\MikrotikController::class, 'unmapped'])->name('mikrotik.unmapped');
-    Route::get('mikrotik/create-customer/{pppoeUser}', [App\Http\Controllers\Web\MikrotikController::class, 'createCustomerFromPppoe'])->name('mikrotik.create-customer');
+    // MikroTik Routes (Legacy singular path, protected with permission middleware)
+    Route::middleware(['permission:manage-mikrotik'])->group(function () {
+        Route::get('mikrotik/create', [App\Http\Controllers\Web\MikrotikController::class, 'create'])->name('mikrotik.create');
+        Route::post('mikrotik', [App\Http\Controllers\Web\MikrotikController::class, 'store'])->name('mikrotik.store');
+        Route::get('mikrotik/{mikrotik}/edit', [App\Http\Controllers\Web\MikrotikController::class, 'edit'])->name('mikrotik.edit');
+        Route::put('mikrotik/{mikrotik}', [App\Http\Controllers\Web\MikrotikController::class, 'update'])->name('mikrotik.update');
+        Route::patch('mikrotik/{mikrotik}', [App\Http\Controllers\Web\MikrotikController::class, 'update']);
+        Route::delete('mikrotik/{mikrotik}', [App\Http\Controllers\Web\MikrotikController::class, 'destroy'])->name('mikrotik.destroy');
+        Route::post('mikrotik/{mikrotik}/test-connection', [App\Http\Controllers\Web\MikrotikController::class, 'testConnection'])->name('mikrotik.test');
+        Route::post('mikrotik/{mikrotik}/sync', [App\Http\Controllers\Web\MikrotikController::class, 'sync'])->name('mikrotik.sync');
+        Route::get('mikrotik/create-customer/{pppoeUser}', [App\Http\Controllers\Web\MikrotikController::class, 'createCustomerFromPppoe'])->name('mikrotik.create-customer');
+    });
+
+    Route::middleware(['permission:view-mikrotik'])->group(function () {
+        Route::get('mikrotik', [App\Http\Controllers\Web\MikrotikController::class, 'index'])->name('mikrotik.index');
+        Route::get('mikrotik/{mikrotik}', [App\Http\Controllers\Web\MikrotikController::class, 'show'])->name('mikrotik.show');
+        Route::get('mikrotik/{mikrotik}/unmapped', [App\Http\Controllers\Web\MikrotikController::class, 'unmapped'])->name('mikrotik.unmapped');
+    });
 
     // ONU Management
     Route::middleware(['permission:view-onu'])->group(function () {

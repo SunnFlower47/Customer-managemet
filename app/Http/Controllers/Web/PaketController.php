@@ -62,15 +62,14 @@ class PaketController extends BaseController
      */
     public function store(Request $request)
     {
-        $request->validate([
+        $validated = $request->validate([
             'nama_paket' => 'required|string|max:255',
             'harga_dasar' => 'required|numeric|min:0',
             'deskripsi' => 'nullable|string',
             'aktif' => 'boolean'
         ]);
 
-        $data = $request->all();
-        $data = $this->calculateTaxes($data);
+        $data = $this->calculateTaxes($validated);
 
         Paket::create($data);
 
@@ -101,15 +100,14 @@ class PaketController extends BaseController
      */
     public function update(Request $request, Paket $paket)
     {
-        $request->validate([
+        $validated = $request->validate([
             'nama_paket' => 'required|string|max:255',
             'harga_dasar' => 'required|numeric|min:0',
             'deskripsi' => 'nullable|string',
             'aktif' => 'boolean'
         ]);
 
-        $data = $request->all();
-        $data = $this->calculateTaxes($data);
+        $data = $this->calculateTaxes($validated);
 
         $paket->update($data);
 

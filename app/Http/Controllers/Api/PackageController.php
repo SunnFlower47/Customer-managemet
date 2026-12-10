@@ -109,7 +109,7 @@ class PackageController extends Controller
         }
 
         try {
-            $package = Paket::create($request->all());
+            $package = Paket::create($validator->validated());
 
             return response()->json([
                 'success' => true,
@@ -156,7 +156,7 @@ class PackageController extends Controller
         }
 
         try {
-            $package->update($request->all());
+            $package->update($validator->validated());
 
             return response()->json([
                 'success' => true,

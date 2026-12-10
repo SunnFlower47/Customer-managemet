@@ -44,6 +44,12 @@ class Olt extends Model
         'last_power_check',
     ];
 
+    protected $hidden = [
+        'username',
+        'password',
+        'snmp_community',
+    ];
+
     protected function casts(): array
     {
         return [

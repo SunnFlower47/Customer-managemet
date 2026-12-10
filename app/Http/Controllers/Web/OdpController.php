@@ -74,7 +74,7 @@ class OdpController extends BaseController
      */
     public function store(Request $request)
     {
-        $request->validate([
+        $validated = $request->validate([
             'kode_odp' => 'required|string|max:255|unique:odps,kode_odp',
             'nama' => 'required|string|max:255',
             'latitude' => 'required|numeric|between:-90,90',
@@ -97,7 +97,7 @@ class OdpController extends BaseController
             ])->withInput();
         }
 
-        $data = $request->all();
+        $data = collect($validated)->except(['foto'])->all();
 
         // Jika pilih parent_odp, set odc_id dari parent (inherit)
         if ($request->filled('parent_odp_id')) {
@@ -286,7 +286,7 @@ class OdpController extends BaseController
      */
     public function update(Request $request, Odp $odp)
     {
-        $request->validate([
+        $validated = $request->validate([
             'kode_odp' => 'required|string|max:255|unique:odps,kode_odp,' . $odp->id,
             'nama' => 'required|string|max:255',
             'latitude' => 'required|numeric|between:-90,90',
@@ -314,7 +314,7 @@ class OdpController extends BaseController
         $oldOdcId = $odp->odc_id;
         $newParentOdpId = $request->filled('parent_odp_id') ? $request->parent_odp_id : null;
 
-        $data = $request->all();
+        $data = collect($validated)->except(['foto'])->all();
 
         // Jika pilih parent_odp, set odc_id dari parent (inherit)
         if ($request->filled('parent_odp_id')) {

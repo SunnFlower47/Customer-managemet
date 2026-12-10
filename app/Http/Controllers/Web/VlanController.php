@@ -46,14 +46,14 @@ class VlanController extends BaseController
      */
     public function store(Request $request)
     {
-        $request->validate([
+        $validated = $request->validate([
             'vlan_id' => 'required|integer|unique:vlan_database,vlan_id',
             'nama' => 'required|string|max:255',
             'description' => 'nullable|string',
             'purpose' => 'nullable|string|max:255',
         ]);
 
-        $this->vlanService->createVlan($request->all());
+        $this->vlanService->createVlan($validated);
 
         return $this->redirectToRouteWithParams('vlans.index', $request, 'VLAN berhasil ditambahkan.');
     }
@@ -63,14 +63,14 @@ class VlanController extends BaseController
      */
     public function update(Request $request, VlanDatabase $vlan)
     {
-        $request->validate([
+        $validated = $request->validate([
             'nama' => 'required|string|max:255',
             'description' => 'nullable|string',
             'purpose' => 'nullable|string|max:255',
             'is_active' => 'boolean',
         ]);
 
-        $this->vlanService->updateVlan($vlan, $request->all());
+        $this->vlanService->updateVlan($vlan, $validated);
 
         return $this->redirectToRouteWithParams('vlans.index', $request, 'VLAN berhasil diperbarui.');
     }

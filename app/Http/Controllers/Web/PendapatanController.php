@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Carbon\Carbon;
 use Barryvdh\DomPDF\Facade\Pdf;
 
@@ -137,7 +138,7 @@ class PendapatanController extends BaseController
      */
     public function store(Request $request)
     {
-        $request->validate([
+        $validated = $request->validate([
             'kategori'          => 'required|string|max:100',
             'kategori_lainnya'  => 'nullable|string|max:100',
             'nama_pendapatan'   => 'required|string|max:255',
@@ -149,7 +150,7 @@ class PendapatanController extends BaseController
             'bukti_pembayaran'  => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:3072'
         ]);
 
-        $data = $request->except(['_token', 'kategori_lainnya']);
+        $data = collect($validated)->except(['kategori_lainnya', 'bukti_pembayaran'])->all();
         $userId = Auth::id() ?? 1;
         $data['user_id'] = $userId;
 
@@ -182,7 +183,8 @@ class PendapatanController extends BaseController
             // Handle file upload
             if ($request->hasFile('bukti_pembayaran')) {
                 $file = $request->file('bukti_pembayaran');
-                $filename = time() . '_' . preg_replace('/[^a-zA-Z0-9._-]/', '', $file->getClientOriginalName());
+                $ext = strtolower($file->getClientOriginalExtension() ?: 'bin');
+                $filename = Str::uuid() . '.' . $ext;
                 $path = $file->storeAs('bukti_pendapatan', $filename, 'public');
                 $data['bukti_pembayaran'] = $path;
             }
@@ -223,7 +225,7 @@ class PendapatanController extends BaseController
      */
     public function update(Request $request, Pendapatan $pendapatan)
     {
-        $request->validate([
+        $validated = $request->validate([
             'kategori'          => 'required|string|max:100',
             'kategori_lainnya'  => 'nullable|string|max:100',
             'nama_pendapatan'   => 'required|string|max:255',
@@ -235,7 +237,7 @@ class PendapatanController extends BaseController
             'bukti_pembayaran'  => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:3072'
         ]);
 
-        $data = $request->except(['_token', '_method', 'kategori_lainnya']);
+        $data = collect($validated)->except(['kategori_lainnya', 'bukti_pembayaran'])->all();
 
         // If 'Lainnya' is selected and custom text is provided, use the custom category
         if ($request->kategori === 'Lainnya' && $request->filled('kategori_lainnya')) {
@@ -250,7 +252,8 @@ class PendapatanController extends BaseController
             }
 
             $file = $request->file('bukti_pembayaran');
-            $filename = time() . '_' . preg_replace('/[^a-zA-Z0-9._-]/', '', $file->getClientOriginalName());
+            $ext = strtolower($file->getClientOriginalExtension() ?: 'bin');
+            $filename = Str::uuid() . '.' . $ext;
             $path = $file->storeAs('bukti_pendapatan', $filename, 'public');
             $data['bukti_pembayaran'] = $path;
         }

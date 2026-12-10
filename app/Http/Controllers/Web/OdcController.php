@@ -64,7 +64,7 @@ class OdcController extends BaseController
      */
     public function store(Request $request)
     {
-        $request->validate([
+        $validated = $request->validate([
             'kode_odc' => 'required|string|max:255|unique:odcs,kode_odc',
             'nama' => 'required|string|max:255',
             'kapasitas_port' => 'required|integer|min:0',
@@ -75,7 +75,7 @@ class OdcController extends BaseController
             'keterangan' => 'nullable|string',
         ]);
 
-        Odc::create($request->all());
+        Odc::create($validated);
 
         return $this->redirectToRouteWithParams('odcs.index', $request, 'ODC berhasil ditambahkan.');
     }
@@ -197,7 +197,7 @@ class OdcController extends BaseController
      */
     public function update(Request $request, Odc $odc)
     {
-        $request->validate([
+        $validated = $request->validate([
             'kode_odc' => 'required|string|max:255|unique:odcs,kode_odc,' . $odc->id,
             'nama' => 'required|string|max:255',
             'kapasitas_port' => 'required|integer|min:0',
@@ -208,7 +208,7 @@ class OdcController extends BaseController
             'keterangan' => 'nullable|string',
         ]);
 
-        $odc->update($request->all());
+        $odc->update($validated);
 
         return $this->redirectToRouteWithParams('odcs.index', $request, 'ODC berhasil diperbarui.');
     }

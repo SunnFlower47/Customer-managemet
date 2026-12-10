@@ -8,6 +8,7 @@ use App\Services\LargePdfExportService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Carbon\Carbon;
 
 class PengeluaranController extends BaseController
@@ -90,7 +91,7 @@ class PengeluaranController extends BaseController
      */
     public function store(Request $request)
     {
-        $request->validate([
+        $validated = $request->validate([
             'kategori' => 'required|string|max:255',
             'nama_pengeluaran' => 'required|string|max:255',
             'deskripsi' => 'nullable|string',
@@ -101,13 +102,14 @@ class PengeluaranController extends BaseController
             'bukti_pembayaran' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:2048'
         ]);
 
-        $data = $request->all();
+        $data = collect($validated)->except(['bukti_pembayaran'])->all();
         $data['user_id'] = Auth::id();
 
         // Handle file upload
         if ($request->hasFile('bukti_pembayaran')) {
             $file = $request->file('bukti_pembayaran');
-            $filename = time() . '_' . $file->getClientOriginalName();
+            $ext = strtolower($file->getClientOriginalExtension() ?: 'bin');
+            $filename = Str::uuid() . '.' . $ext;
             $path = $file->storeAs('bukti_pembayaran', $filename, 'public');
             $data['bukti_pembayaran'] = $path;
         }
@@ -143,7 +145,7 @@ class PengeluaranController extends BaseController
      */
     public function update(Request $request, Pengeluaran $pengeluaran)
     {
-        $request->validate([
+        $validated = $request->validate([
             'kategori' => 'required|string|max:255',
             'nama_pengeluaran' => 'required|string|max:255',
             'deskripsi' => 'nullable|string',
@@ -154,7 +156,7 @@ class PengeluaranController extends BaseController
             'bukti_pembayaran' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:2048'
         ]);
 
-        $data = $request->all();
+        $data = collect($validated)->except(['bukti_pembayaran'])->all();
 
         // Handle file upload
         if ($request->hasFile('bukti_pembayaran')) {
@@ -164,7 +166,8 @@ class PengeluaranController extends BaseController
             }
 
             $file = $request->file('bukti_pembayaran');
-            $filename = time() . '_' . $file->getClientOriginalName();
+            $ext = strtolower($file->getClientOriginalExtension() ?: 'bin');
+            $filename = Str::uuid() . '.' . $ext;
             $path = $file->storeAs('bukti_pembayaran', $filename, 'public');
             $data['bukti_pembayaran'] = $path;
         }

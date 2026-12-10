@@ -48,6 +48,7 @@ Thumbs.db
 /pelanggan.xlsx
 *.xlsx
 *.xls
+*.zip
 
 # Public folder - Contains assets and sensitive files
 # /public/

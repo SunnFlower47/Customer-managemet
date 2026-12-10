@@ -22,12 +22,7 @@ class PembayaranController extends BaseController
      */
     private function applyListingFilters($query, Request $request)
     {
-        if (Auth::user()->role === 'penagih') {
-            $penagihId = Penagih::where('user_id', Auth::id())->value('id');
-            if ($penagihId) {
-                $query->where('penagih_id', $penagihId);
-            }
-        }
+        $this->scopeQueryToAuthenticatedPenagih($query);
 
         $filterStatus = $request->input('filter_status', $request->input('status'));
         if (!is_null($filterStatus) && $filterStatus !== '') {
@@ -42,7 +37,7 @@ class PembayaranController extends BaseController
             $query->where('tahun_tagihan', $request->tahun);
         }
 
-        if ($request->filled('penagih_id')) {
+        if ($this->resolvePenagihScopeId() === null && $request->filled('penagih_id')) {
             $query->where('penagih_id', $request->penagih_id);
         }
 
@@ -137,12 +132,7 @@ class PembayaranController extends BaseController
             ->latest()
             ->limit(8);
 
-        if (Auth::user()->role === 'penagih') {
-            $penagihId = Penagih::where('user_id', Auth::id())->value('id');
-            if ($penagihId) {
-                $query->where('penagih_id', $penagihId);
-            }
-        }
+        $this->scopeQueryToAuthenticatedPenagih($query);
 
         if (strlen($search) >= 2) {
             $query->where(function ($q) use ($search) {
@@ -181,6 +171,7 @@ class PembayaranController extends BaseController
      */
     public function show(Pembayaran $pembayaran)
     {
+        $this->authorizePenagihRecord($pembayaran->penagih_id);
         $pembayaran->load(['pelanggan', 'penagih']);
 
         // Load paginated payment history for the customer
@@ -349,6 +340,7 @@ class PembayaranController extends BaseController
      */
     public function markPaid(Request $request, Pembayaran $pembayaran)
     {
+        $this->authorizePenagihRecord($pembayaran->penagih_id);
         $pembayaran->update([
             'status' => 'lunas',
             'tanggal_bayar' => now()
@@ -384,6 +376,7 @@ class PembayaranController extends BaseController
             $this->applyListingFilters($targetQuery, $request);
             $targetQuery->where('status', '!=', 'lunas'); // sesuai kebutuhan: semua belum lunas
         } else {
+            $this->scopeQueryToAuthenticatedPenagih($targetQuery);
             $targetQuery->whereIn('id', $ids);
         }
 
@@ -430,6 +423,7 @@ class PembayaranController extends BaseController
             $this->applyListingFilters($targetQuery, $request);
             $targetQuery->where('status', '!=', 'lunas'); // sesuai kebutuhan: semua belum lunas
         } else {
+            $this->scopeQueryToAuthenticatedPenagih($targetQuery);
             $targetQuery->whereIn('id', $ids);
         }
 
@@ -451,6 +445,8 @@ class PembayaranController extends BaseController
      */
     public function updateStatus(Request $request, Pembayaran $pembayaran)
     {
+        $this->authorizePenagihRecord($pembayaran->penagih_id);
+
         try {
             // IMMUTABLE PRINCIPLE: Only allow status changes and related fields
             $request->validate([
@@ -507,7 +503,7 @@ class PembayaranController extends BaseController
 
             $errorResponse = [
                 'success' => false,
-                'message' => 'Terjadi kesalahan: ' . $e->getMessage()
+                'message' => config('app.debug') ? ('Terjadi kesalahan: ' . $e->getMessage()) : 'Terjadi kesalahan saat memperbarui status pembayaran.'
             ];
 
             if ($request->ajax() || $request->wantsJson() || $request->header('X-Requested-With') === 'XMLHttpRequest') {
@@ -645,6 +641,7 @@ class PembayaranController extends BaseController
      */
     public function printInvoice(Pembayaran $pembayaran)
     {
+        $this->authorizePenagihRecord($pembayaran->penagih_id);
         $pembayaran->load(['pelanggan', 'penagih']);
 
         $pdf = Pdf::loadView('pembayarans.invoice', compact('pembayaran'));
@@ -659,6 +656,7 @@ class PembayaranController extends BaseController
      */
     public function invoice(Pembayaran $pembayaran)
     {
+        $this->authorizePenagihRecord($pembayaran->penagih_id);
         $pembayaran->load(['pelanggan', 'penagih']);
 
         return view('pembayarans.invoice', compact('pembayaran'));
@@ -669,6 +667,7 @@ class PembayaranController extends BaseController
      */
     public function pdf(Pembayaran $pembayaran)
     {
+        $this->authorizePenagihRecord($pembayaran->penagih_id);
         $pembayaran->load(['pelanggan', 'penagih']);
         $isPdf = true; // Flag to hide buttons in PDF
 
@@ -697,6 +696,7 @@ class PembayaranController extends BaseController
      */
     public function invoicePdf(Pembayaran $pembayaran)
     {
+        $this->authorizePenagihRecord($pembayaran->penagih_id);
         $pembayaran->load(['pelanggan', 'penagih']);
         $isPdf = true; // Flag to hide buttons in PDF
 

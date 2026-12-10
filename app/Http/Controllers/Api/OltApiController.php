@@ -134,7 +134,7 @@ class OltApiController extends Controller
         } catch (\Exception $e) {
             return response()->json([
                 'success' => false,
-                'message' => $e->getMessage(),
+                'message' => config('app.debug') ? $e->getMessage() : 'Gagal mengambil data traffic ONU.',
                 'data' => [
                     'current' => [
                         'download' => 0,

@@ -27,6 +27,11 @@ class Mikrotik extends Model
         'last_error'
     ];
 
+    protected $hidden = [
+        'username',
+        'password',
+    ];
+
     protected $casts = [
         'is_active' => 'boolean',
         'port' => 'integer',

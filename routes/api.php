@@ -30,15 +30,14 @@ use App\Http\Controllers\Api\CustomerProfileController;
 // ============================================================================
 // PUBLIC API ROUTES (No Authentication Required)
 // ============================================================================
-Route::prefix('v1')->group(function () {
+Route::prefix('v1')->middleware(['api.rate:30,1'])->group(function () {
 
-    // Health Check
+    // Health Check (no environment disclosure)
     Route::get('/health', function () {
         return response()->json([
             'status' => 'ok',
             'timestamp' => now()->toISOString(),
             'version' => '1.0.0',
-            'environment' => config('app.env'),
         ]);
     });
 
@@ -110,7 +109,7 @@ Route::prefix('v1')->middleware(['customer.auth', 'api.rate:60,1'])->group(funct
 Route::prefix('v1')->middleware(['auth:sanctum', 'api.rate:60,1'])->group(function () {
 
     // Admin - Payment Gateway API
-    Route::prefix('payment')->group(function () {
+    Route::prefix('payment')->middleware(['permission:view-pembayaran|update-status-pembayaran'])->group(function () {
         Route::post('/check', [PaymentController::class, 'checkPayment']);
         Route::post('/check-bills', [PaymentController::class, 'checkCustomerBills']);
         Route::post('/verify', [PaymentController::class, 'verifyPayment']);
@@ -118,14 +117,13 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'api.rate:60,1'])->group(functi
     });
 
     // Admin - WhatsApp API
-    Route::prefix('whatsapp')->group(function () {
+    Route::prefix('whatsapp')->middleware(['permission:create-pembayaran|update-status-pembayaran'])->group(function () {
         Route::post('/send-payment-code', [WhatsAppController::class, 'sendPaymentCode']);
-        Route::post('/send-reminder', [WhatsAppController::class, 'sendReminder']);
-        Route::get('/status/{message_id}', [WhatsAppController::class, 'getMessageStatus']);
+        Route::post('/send-bulk-reminders', [WhatsAppController::class, 'sendBulkReminders']);
     });
 
     // Admin - Dashboard API
-    Route::prefix('dashboard')->group(function () {
+    Route::prefix('dashboard')->middleware(['permission:view-dashboard'])->group(function () {
         Route::get('/statistics', [DashboardController::class, 'statistics']);
         Route::get('/recent-activities', [DashboardController::class, 'recentActivities']);
         Route::get('/monthly-revenue', [DashboardController::class, 'monthlyRevenue']);
@@ -133,36 +131,36 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'api.rate:60,1'])->group(functi
 
     // Admin - Customer Management API
     Route::prefix('customers')->group(function () {
-        Route::get('/', [CustomerController::class, 'index']);
-        Route::post('/', [CustomerController::class, 'store']);
-        Route::get('/{id}', [CustomerController::class, 'show']);
-        Route::put('/{id}', [CustomerController::class, 'update']);
-        Route::delete('/{id}', [CustomerController::class, 'destroy']);
-        Route::get('/{id}/payment-history', [CustomerController::class, 'paymentHistory']);
+        Route::get('/', [CustomerController::class, 'index'])->middleware('permission:view-pelanggan');
+        Route::post('/', [CustomerController::class, 'store'])->middleware('permission:create-pelanggan');
+        Route::get('/{id}', [CustomerController::class, 'show'])->middleware('permission:view-pelanggan');
+        Route::put('/{id}', [CustomerController::class, 'update'])->middleware('permission:edit-pelanggan');
+        Route::delete('/{id}', [CustomerController::class, 'destroy'])->middleware('permission:delete-pelanggan');
+        Route::get('/{id}/payment-history', [CustomerController::class, 'paymentHistory'])->middleware('permission:view-pelanggan');
     });
 
     // Admin - Payment Management API
     Route::prefix('payments')->group(function () {
-        Route::get('/', [PaymentApiController::class, 'index']);
-        Route::get('/{id}', [PaymentApiController::class, 'show']);
-        Route::put('/{id}/status', [PaymentApiController::class, 'updateStatus']);
-        Route::put('/{id}/mark-paid', [PaymentApiController::class, 'markPaid']);
-        Route::delete('/{id}', [PaymentApiController::class, 'destroy']);
-        Route::post('/generate', [PaymentApiController::class, 'generatePayments']);
+        Route::get('/', [PaymentApiController::class, 'index'])->middleware('permission:view-pembayaran');
+        Route::get('/{id}', [PaymentApiController::class, 'show'])->middleware('permission:view-pembayaran');
+        Route::put('/{id}/status', [PaymentApiController::class, 'updateStatus'])->middleware('permission:update-status-pembayaran');
+        Route::put('/{id}/mark-paid', [PaymentApiController::class, 'markPaid'])->middleware('permission:update-status-pembayaran');
+        Route::delete('/{id}', [PaymentApiController::class, 'destroy'])->middleware('permission:delete-pembayaran');
+        Route::post('/generate', [PaymentApiController::class, 'generatePayments'])->middleware('permission:create-pembayaran');
     });
 
     // Admin - Package Management API
     Route::prefix('packages')->group(function () {
-        Route::get('/', [PackageController::class, 'index']);
-        Route::post('/', [PackageController::class, 'store']);
-        Route::get('/{id}', [PackageController::class, 'show']);
-        Route::put('/{id}', [PackageController::class, 'update']);
-        Route::delete('/{id}', [PackageController::class, 'destroy']);
-        Route::get('/{id}/statistics', [PackageController::class, 'statistics']);
+        Route::get('/', [PackageController::class, 'index'])->middleware('permission:view-paket');
+        Route::post('/', [PackageController::class, 'store'])->middleware('permission:create-paket');
+        Route::get('/{id}', [PackageController::class, 'show'])->middleware('permission:view-paket');
+        Route::put('/{id}', [PackageController::class, 'update'])->middleware('permission:edit-paket');
+        Route::delete('/{id}', [PackageController::class, 'destroy'])->middleware('permission:delete-paket');
+        Route::get('/{id}/statistics', [PackageController::class, 'statistics'])->middleware('permission:view-paket');
     });
 
     // Admin - Report API
-    Route::prefix('reports')->group(function () {
+    Route::prefix('reports')->middleware(['permission:view-laporan-pendapatan|view-laporan-pengeluaran|view-laporan-laba-rugi'])->group(function () {
         Route::get('/revenue', [ReportController::class, 'revenue']);
         Route::get('/expenses', [ReportController::class, 'expenses']);
         Route::get('/profit-loss', [ReportController::class, 'profitLoss']);
@@ -170,27 +168,27 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'api.rate:60,1'])->group(functi
 
     // Admin - User Management API
     Route::prefix('users')->group(function () {
-        Route::get('/', [UserController::class, 'index']);
-        Route::post('/', [UserController::class, 'store']);
-        Route::get('/{id}', [UserController::class, 'show']);
-        Route::put('/{id}', [UserController::class, 'update']);
-        Route::delete('/{id}', [UserController::class, 'destroy']);
-        Route::get('/roles/list', [UserController::class, 'roles']);
-        Route::get('/permissions/list', [UserController::class, 'permissions']);
+        Route::get('/', [UserController::class, 'index'])->middleware('permission:view-user');
+        Route::post('/', [UserController::class, 'store'])->middleware('permission:create-user');
+        Route::get('/{id}', [UserController::class, 'show'])->middleware('permission:view-user');
+        Route::put('/{id}', [UserController::class, 'update'])->middleware('permission:edit-user');
+        Route::delete('/{id}', [UserController::class, 'destroy'])->middleware('permission:delete-user');
+        Route::get('/roles/list', [UserController::class, 'roles'])->middleware('permission:view-user');
+        Route::get('/permissions/list', [UserController::class, 'permissions'])->middleware('permission:view-user');
     });
 
     // Admin - Customer Password Generation
-    Route::prefix('admin')->group(function () {
+    Route::prefix('admin')->middleware(['permission:edit-pelanggan'])->group(function () {
         Route::post('/customer/generate-password', [CustomerAuthController::class, 'generateDefaultPassword']);
     });
 
-    // OLT Real-time API (requires authentication)
-    Route::prefix('olts')->middleware(['auth:sanctum'])->group(function () {
+    // OLT Real-time API (requires authentication + OLT view permission)
+    Route::prefix('olts')->middleware(['permission:view-olt'])->group(function () {
         Route::get('/{olt}/realtime', [\App\Http\Controllers\Api\OltApiController::class, 'getRealtimeData']);
         Route::get('/realtime/all', [\App\Http\Controllers\Api\OltApiController::class, 'getAllRealtimeData']);
     });
 
-    Route::prefix('onus')->middleware(['auth:web'])->group(function () {
+    Route::prefix('onus')->middleware(['permission:view-onu'])->group(function () {
         Route::get('/{onu}/traffic', [\App\Http\Controllers\Api\OltApiController::class, 'getOnuTraffic'])->name('onus.traffic');
     });
 });
@@ -203,6 +201,5 @@ Route::fallback(function () {
         'success' => false,
         'message' => 'API endpoint not found',
         'error_code' => 'ENDPOINT_NOT_FOUND',
-        'documentation' => config('app.url') . '/api/documentation'
     ], 404);
 });

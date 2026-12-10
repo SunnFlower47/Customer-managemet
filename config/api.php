@@ -10,11 +10,10 @@ return [
     |
     */
 
-    'valid_keys' => [
-        'test_api_key_123',
-        'whatsapp_api_key_456',
-        'payment_gateway_key_789',
-    ],
+    'valid_keys' => array_values(array_filter(array_map(
+        'trim',
+        explode(',', (string) env('API_VALID_KEYS', ''))
+    ))),
 
     /*
     |--------------------------------------------------------------------------

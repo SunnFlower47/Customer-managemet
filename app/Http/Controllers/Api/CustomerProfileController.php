@@ -84,12 +84,6 @@ class CustomerProfileController extends Controller
      */
     public function update(Request $request): JsonResponse
     {
-        // Debug logging
-        Log::info('Profile update request', [
-            'user_id' => $request->user()->id,
-            'request_data' => $request->all()
-        ]);
-
         $validator = Validator::make($request->all(), [
             'nama' => 'required|string|max:255',
             'alamat' => 'required|string|max:500',
@@ -208,11 +202,7 @@ class CustomerProfileController extends Controller
                 'password' => $newPasswordHash,
                 'is_default_password' => false
             ]);
-
-            Log::info('Password update result', [
-                'success' => $result,
-                'customer_updated' => $customer->fresh()
-            ]);
+            $customer->tokens()->delete();
 
             return response()->json([
                 'success' => true,
@@ -233,60 +223,10 @@ class CustomerProfileController extends Controller
      */
     public function test(Request $request): JsonResponse
     {
-        try {
-            $customer = $request->user();
-
-            Log::info('Test endpoint called', [
-                'user_id' => $customer ? $customer->id : 'null',
-                'user_type' => $customer ? get_class($customer) : 'null',
-                'has_customer' => !empty($customer),
-                'request_url' => $request->url(),
-                'request_method' => $request->method(),
-                'headers' => $request->headers->all(),
-                'bearer_token' => $request->bearerToken()
-            ]);
-
-            if (!$customer) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Customer tidak ditemukan',
-                    'debug' => [
-                        'has_user' => false,
-                        'request_url' => $request->url(),
-                        'method' => $request->method(),
-                        'bearer_token' => $request->bearerToken() ? 'present' : 'missing'
-                    ]
-                ], 401);
-            }
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Test endpoint berhasil',
-                'data' => [
-                    'customer_id' => $customer->id,
-                    'customer_name' => $customer->nama,
-                    'customer_pppoe' => $customer->pppoe,
-                    'customer_status' => $customer->status,
-                    'has_password' => !empty($customer->password),
-                    'is_default_password' => $customer->is_default_password,
-                    'last_login' => $customer->last_login_at,
-                    'created_at' => $customer->created_at,
-                    'updated_at' => $customer->updated_at,
-                ]
-            ], 200);
-
-        } catch (\Exception $e) {
-            Log::error('Test endpoint error', [
-                'error' => $e->getMessage(),
-                'trace' => $e->getTraceAsString()
-            ]);
-
-            return response()->json([
-                'success' => false,
-                'message' => 'Terjadi kesalahan server',
-                'error' => config('app.debug') ? $e->getMessage() : 'Internal server error'
-            ], 500);
-        }
+        return response()->json([
+            'success' => false,
+            'message' => 'Endpoint debug dinonaktifkan'
+        ], 404);
     }
 
     /**

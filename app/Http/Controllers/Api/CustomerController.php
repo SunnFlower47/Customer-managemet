@@ -126,7 +126,7 @@ class CustomerController extends Controller
         }
 
         try {
-            $customer = Pelanggan::create($request->all());
+            $customer = Pelanggan::create($validator->validated());
 
             return response()->json([
                 'success' => true,
@@ -177,7 +177,7 @@ class CustomerController extends Controller
         }
 
         try {
-            $customer->update($request->all());
+            $customer->update($validator->validated());
 
             return response()->json([
                 'success' => true,

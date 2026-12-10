@@ -156,15 +156,10 @@ class MikrotikController extends Controller
      */
     public function createCustomerFromPppoe(MikrotikPppoeUser $pppoeUser)
     {
-        // Pass PPPoE data to the customer create view
-        // You'll need to adjust your existing customer create view to accept these checks
-        // or create a dedicated one.
-        // For now, let's assume we use the standard create view with query params
         return redirect()->route('pelanggans.create', [
             'mikrotik_id' => $pppoeUser->mikrotik_id,
             'pppoe_username' => $pppoeUser->username,
-            'pppoe_password' => $pppoeUser->password,
-            'packet_name' => $pppoeUser->profile, // Changed key to generic prompt for now, user can map it
+            'packet_name' => $pppoeUser->profile,
         ]);
     }
 }

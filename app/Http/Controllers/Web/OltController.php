@@ -101,7 +101,7 @@ class OltController extends BaseController
         ];
 
         try {
-            $request->validate([
+            $validated = $request->validate([
                 'kode_olt' => 'required|string|max:255|unique:olts,kode_olt',
                 'nama' => 'required|string|max:255',
                 'ip_address' => 'required|ip',
@@ -121,7 +121,7 @@ class OltController extends BaseController
                 'password' => 'nullable|string|required_if:connection_type,telnet|required_if:connection_type,ssh|required_if:connection_type,api',
             ], $messages);
 
-            $data = $request->all();
+            $data = $validated;
 
             // Encrypt password if provided
             if (!empty($data['password'])) {
@@ -144,12 +144,15 @@ class OltController extends BaseController
         } catch (\Illuminate\Validation\ValidationException $e) {
             return back()->withErrors($e->errors())->withInput();
         } catch (\Exception $e) {
-            Log::error('OLT Store Error: ' . $e->getMessage(), [
-                'request' => $request->all(),
-                'trace' => $e->getTraceAsString(),
+            \Illuminate\Support\Facades\Log::error('OLT Store Error: ' . $e->getMessage(), [
+                'request' => $request->except(['password', 'snmp_community']),
             ]);
-            
-            return back()->withInput()->with('error', 'Terjadi kesalahan saat menyimpan OLT: ' . $e->getMessage());
+
+            $errorText = config('app.debug')
+                ? 'Terjadi kesalahan saat menyimpan OLT: ' . $e->getMessage()
+                : 'Terjadi kesalahan saat menyimpan OLT.';
+
+            return back()->withInput()->with('error', $errorText);
         }
     }
 
@@ -191,7 +194,7 @@ class OltController extends BaseController
      */
     public function update(Request $request, Olt $olt)
     {
-        $request->validate([
+        $validated = $request->validate([
             'kode_olt' => 'required|string|max:255|unique:olts,kode_olt,' . $olt->id,
             'nama' => 'required|string|max:255',
             'ip_address' => 'required|ip',
@@ -211,7 +214,7 @@ class OltController extends BaseController
             'password' => 'nullable|string|required_if:connection_type,telnet|required_if:connection_type,ssh|required_if:connection_type,api',
         ]);
 
-        $data = $request->all();
+        $data = $validated;
 
         // Encrypt password if provided and changed
         if (!empty($data['password']) && $data['password'] !== $olt->decrypted_password) {

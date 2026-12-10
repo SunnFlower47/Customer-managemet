@@ -45,7 +45,7 @@ class SpeedProfileController extends BaseController
      */
     public function store(Request $request)
     {
-        $request->validate([
+        $validated = $request->validate([
             'nama' => 'required|string|max:255',
             'description' => 'nullable|string',
             'download_speed' => 'required|integer|min:1',
@@ -53,7 +53,7 @@ class SpeedProfileController extends BaseController
             'profile_name' => 'nullable|string|max:255',
         ]);
 
-        $this->profileService->createProfile($request->all());
+        $this->profileService->createProfile($validated);
 
         return $this->redirectToRouteWithParams('speed-profiles.index', $request, 'Speed profile berhasil ditambahkan.');
     }
@@ -63,7 +63,7 @@ class SpeedProfileController extends BaseController
      */
     public function update(Request $request, SpeedProfile $speedProfile)
     {
-        $request->validate([
+        $validated = $request->validate([
             'nama' => 'required|string|max:255',
             'description' => 'nullable|string',
             'download_speed' => 'required|integer|min:1',
@@ -72,7 +72,7 @@ class SpeedProfileController extends BaseController
             'is_active' => 'boolean',
         ]);
 
-        $this->profileService->updateProfile($speedProfile, $request->all());
+        $this->profileService->updateProfile($speedProfile, $validated);
 
         return $this->redirectToRouteWithParams('speed-profiles.index', $request, 'Speed profile berhasil diperbarui.');
     }

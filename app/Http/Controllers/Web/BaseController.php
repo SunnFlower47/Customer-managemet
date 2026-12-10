@@ -130,6 +130,52 @@ class BaseController extends Controller
     }
 
     /**
+     * Resolve the Penagih ID bound to the authenticated 'penagih' user.
+     * Returns null when the user is not restricted to a penagih role,
+     * and 0 when a penagih user has no linked Penagih profile (fail-closed).
+     */
+    protected function resolvePenagihScopeId(): ?int
+    {
+        $user = Auth::user();
+        if (!$user || $user->role !== 'penagih') {
+            return null;
+        }
+
+        $penagihId = \App\Models\Penagih::where('user_id', $user->id)->value('id');
+        return $penagihId ? (int) $penagihId : 0;
+    }
+
+    /**
+     * Restrict an Eloquent query to records owned by the authenticated penagih (fail-closed).
+     */
+    protected function scopeQueryToAuthenticatedPenagih($query, string $column = 'penagih_id')
+    {
+        $penagihId = $this->resolvePenagihScopeId();
+        if ($penagihId === null) {
+            return $query;
+        }
+
+        return $penagihId > 0
+            ? $query->where($column, $penagihId)
+            : $query->whereRaw('1 = 0');
+    }
+
+    /**
+     * Abort with 403 if the authenticated penagih tries to access/mutate another penagih's record.
+     */
+    protected function authorizePenagihRecord(?int $recordPenagihId): void
+    {
+        $penagihId = $this->resolvePenagihScopeId();
+        if ($penagihId === null) {
+            return;
+        }
+
+        if ($penagihId <= 0 || (int) $recordPenagihId !== $penagihId) {
+            abort(403, 'Anda tidak memiliki izin untuk mengakses data penagih lain.');
+        }
+    }
+
+    /**
      * Check if user has permission
      */
     protected function checkPermission($permission)

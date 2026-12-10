@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use App\Services\LargePdfExportService;
 use App\Services\MikrotikService;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -25,13 +26,8 @@ class PelangganController extends BaseController
     {
         $query = Pelanggan::with(['paket', 'penagih']);
 
-        // Filter by penagih if user is penagih
-        if (Auth::user()->role === 'penagih') {
-            $penagihId = Penagih::where('user_id', Auth::id())->value('id');
-            if ($penagihId) {
-                $query->where('penagih_id', $penagihId);
-            }
-        }
+        // Filter by penagih if user is penagih (fail-closed)
+        $this->scopeQueryToAuthenticatedPenagih($query);
 
         // Search functionality
         if ($request->filled('search')) {
@@ -108,7 +104,7 @@ class PelangganController extends BaseController
      */
     public function store(Request $request)
     {
-        $request->validate([
+        $validated = $request->validate([
             'nama' => 'required|string|max:255',
             'nik' => 'nullable|string|max:20',
             'pppoe' => 'required|string|max:255|unique:pelanggans,pppoe',
@@ -125,14 +121,14 @@ class PelangganController extends BaseController
             'odp_id' => 'nullable|exists:odps,id',
         ]);
 
-        $pelanggan = Pelanggan::create($request->all());
+        $pelanggan = Pelanggan::create($validated);
 
         if ($pelanggan->odp_id) {
             \App\Models\Odp::find($pelanggan->odp_id)?->syncPortTerpakai();
         }
 
-        // Auto-generate default password for new customer
-        $defaultPassword = '123456';
+        // Auto-generate random initial password for new customer
+        $defaultPassword = Str::password(12, letters: true, numbers: true, symbols: false);
         $pelanggan->update([
             'password' => Hash::make($defaultPassword),
             'is_default_password' => true
@@ -167,6 +163,7 @@ class PelangganController extends BaseController
      */
     public function show(Pelanggan $pelanggan)
     {
+        $this->authorizePenagihRecord($pelanggan->penagih_id);
         $pelanggan->load(['paket', 'penagih']);
 
         // Load paginated pembayarans for better performance
@@ -232,6 +229,7 @@ class PelangganController extends BaseController
      */
     public function edit(Pelanggan $pelanggan)
     {
+        $this->authorizePenagihRecord($pelanggan->penagih_id);
         // Store current filter parameters in session before edit
         $currentFilters = request()->only(['search', 'status', 'penagih_id', 'paket_id', 'page']);
         session(['pelanggan_filters' => $currentFilters]);
@@ -246,7 +244,7 @@ class PelangganController extends BaseController
      */
     public function update(Request $request, Pelanggan $pelanggan)
     {
-        $request->validate([
+        $validated = $request->validate([
             'nama' => 'required|string|max:255',
             'nik' => 'nullable|string|max:20',
             'pppoe' => 'required|string|max:255|unique:pelanggans,pppoe,' . $pelanggan->id,
@@ -263,15 +261,16 @@ class PelangganController extends BaseController
             'odp_id' => 'nullable|exists:odps,id',
         ]);
 
+        $this->authorizePenagihRecord($pelanggan->penagih_id);
 
         $oldPenagihId = $pelanggan->penagih_id;
-        $newPenagihId = $request->penagih_id;
+        $newPenagihId = $validated['penagih_id'] ?? null;
         $oldPaketId = $pelanggan->paket_id;
-        $newPaketId = $request->paket_id;
+        $newPaketId = $validated['paket_id'];
         $oldOdpId = $pelanggan->odp_id;
         $oldStatus = $pelanggan->status;
 
-        $pelanggan->update($request->all());
+        $pelanggan->update($validated);
 
         if ($oldOdpId != $pelanggan->odp_id || $oldStatus !== $pelanggan->status) {
             foreach (array_unique(array_filter([$oldOdpId, $pelanggan->odp_id])) as $odpId) {
@@ -327,8 +326,9 @@ class PelangganController extends BaseController
             return redirect()->back()->with('error', 'Tidak ada data yang dipilih.');
         }
 
-        $odpIds = Pelanggan::whereIn('id', $ids)->whereNotNull('odp_id')->pluck('odp_id')->unique()->all();
-        $count = Pelanggan::whereIn('id', $ids)->delete();
+        $targetQuery = $this->scopeQueryToAuthenticatedPenagih(Pelanggan::whereIn('id', $ids));
+        $odpIds = (clone $targetQuery)->whereNotNull('odp_id')->pluck('odp_id')->unique()->all();
+        $count = $targetQuery->delete();
 
         foreach ($odpIds as $odpId) {
             \App\Models\Odp::find($odpId)?->syncPortTerpakai();
@@ -353,8 +353,9 @@ class PelangganController extends BaseController
             return redirect()->back()->with('error', 'Tidak ada data yang dipilih.');
         }
 
-        $odpIds = Pelanggan::whereIn('id', $ids)->whereNotNull('odp_id')->pluck('odp_id')->unique()->all();
-        $count = Pelanggan::whereIn('id', $ids)->update(['status' => $request->status]);
+        $targetQuery = $this->scopeQueryToAuthenticatedPenagih(Pelanggan::whereIn('id', $ids));
+        $odpIds = (clone $targetQuery)->whereNotNull('odp_id')->pluck('odp_id')->unique()->all();
+        $count = $targetQuery->update(['status' => $request->status]);
 
         foreach ($odpIds as $odpId) {
             \App\Models\Odp::find($odpId)?->syncPortTerpakai();
@@ -368,6 +369,7 @@ class PelangganController extends BaseController
      */
     public function destroy(Request $request, Pelanggan $pelanggan)
     {
+        $this->authorizePenagihRecord($pelanggan->penagih_id);
         $odpId = $pelanggan->odp_id;
         $pelanggan->delete();
 
@@ -390,13 +392,8 @@ class PelangganController extends BaseController
         // Jangan masukkan pelanggan yang isolir
         $query->where('status', '!=', 'isolir');
 
-        // Filter by penagih if user is penagih
-        if (Auth::user()->role === 'penagih') {
-            $penagihId = Penagih::where('user_id', Auth::id())->value('id');
-            if ($penagihId) {
-                $query->where('penagih_id', $penagihId);
-            }
-        }
+        // Filter by penagih if user is penagih (fail-closed)
+        $this->scopeQueryToAuthenticatedPenagih($query);
 
         // Apply same filters as index
         if ($request->filled('search')) {
@@ -517,12 +514,7 @@ class PelangganController extends BaseController
         // Jangan masukkan pelanggan yang isolir
         $query->where('status', '!=', 'isolir');
 
-        if (Auth::user()->role === 'penagih') {
-            $penagihId = Penagih::where('user_id', Auth::id())->value('id');
-            if ($penagihId) {
-                $query->where('penagih_id', $penagihId);
-            }
-        }
+        $this->scopeQueryToAuthenticatedPenagih($query);
 
         if ($request->filled('search')) {
             $search = $request->search;
@@ -567,12 +559,7 @@ class PelangganController extends BaseController
             ->orderBy('nama')
             ->limit(8);
 
-        if (Auth::user()->role === 'penagih') {
-            $penagihId = Penagih::where('user_id', Auth::id())->value('id');
-            if ($penagihId) {
-                $query->where('penagih_id', $penagihId);
-            }
-        }
+        $this->scopeQueryToAuthenticatedPenagih($query);
 
         if (strlen($search) >= 1) {
             $query->where(function ($q) use ($search) {

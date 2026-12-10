@@ -20,15 +20,7 @@ class CustomerAuth
     {
         $token = $request->bearerToken();
 
-        Log::info('Customer auth middleware', [
-            'url' => $request->url(),
-            'method' => $request->method(),
-            'has_token' => !empty($token),
-            'token_length' => $token ? strlen($token) : 0
-        ]);
-
         if (!$token) {
-            Log::warning('No token provided');
             return response()->json([
                 'success' => false,
                 'message' => 'Token tidak ditemukan'
@@ -39,54 +31,41 @@ class CustomerAuth
         $accessToken = PersonalAccessToken::findToken($token);
 
         if (!$accessToken) {
-            Log::warning('Token not found in database', [
-                'token_prefix' => substr($token, 0, 10) . '...'
-            ]);
             return response()->json([
                 'success' => false,
                 'message' => 'Token tidak valid'
             ], 401);
         }
 
+        $expirationMinutes = config('sanctum.expiration');
+        $isExpired = ($accessToken->expires_at && $accessToken->expires_at->isPast())
+            || ($expirationMinutes && $accessToken->created_at && $accessToken->created_at->lte(now()->subMinutes((int) $expirationMinutes)));
+
+        if ($isExpired) {
+            $accessToken->delete();
+            return response()->json([
+                'success' => false,
+                'message' => 'Token sudah kedaluwarsa'
+            ], 401);
+        }
+
         // Get the customer from token
         $customer = $accessToken->tokenable;
 
-        Log::info('Token validation', [
-            'token_id' => $accessToken->id,
-            'tokenable_type' => $accessToken->tokenable_type,
-            'tokenable_id' => $accessToken->tokenable_id,
-            'customer_found' => !empty($customer),
-            'is_pelanggan' => $customer instanceof Pelanggan
-        ]);
-
         if (!$customer || !($customer instanceof Pelanggan)) {
-            Log::warning('Invalid customer from token', [
-                'customer_type' => get_class($customer),
-                'customer_id' => $customer->id ?? 'null'
-            ]);
             return response()->json([
                 'success' => false,
                 'message' => 'Token tidak valid untuk customer'
             ], 401);
         }
 
-        // Check if customer is active
-        if ($customer->status !== 'aktif') {
-            Log::warning('Customer not active', [
-                'customer_id' => $customer->id,
-                'status' => $customer->status
-            ]);
+        // Allow 'aktif' and 'bayar double' (consistent with CustomerAuthController::login)
+        if (!in_array($customer->status, ['aktif', 'bayar double'], true)) {
             return response()->json([
                 'success' => false,
                 'message' => 'Akun customer tidak aktif'
             ], 401);
         }
-
-        Log::info('Customer authenticated successfully', [
-            'customer_id' => $customer->id,
-            'customer_name' => $customer->nama,
-            'status' => $customer->status
-        ]);
 
         // Set the authenticated customer
         $request->setUserResolver(function () use ($customer) {

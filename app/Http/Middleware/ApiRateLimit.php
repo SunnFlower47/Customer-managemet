@@ -46,7 +46,10 @@ class ApiRateLimit
      */
     protected function resolveRequestSignature(Request $request): string
     {
-        // Use IP address for public endpoints, user ID for authenticated endpoints
+        if ($user = $request->user()) {
+            return 'api:user:' . get_class($user) . ':' . $user->getKey();
+        }
+
         if (auth('sanctum')->check()) {
             return 'api:user:' . auth('sanctum')->id();
         }

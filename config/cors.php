@@ -19,18 +19,14 @@ return [
 
     'allowed_methods' => ['*'],
 
-    'allowed_origins' => [
-        'https://customer.barayacitramandiri.net',
-        'https://billing.barayacitramandiri.net',
-        'http://localhost:3005',
-        'http://localhost:3000',
-        'http://127.0.0.1:3005',
-        'http://127.0.0.1:3000',
-    ],
+    'allowed_origins' => array_values(array_filter(array_merge(
+        array_map('trim', explode(',', (string) env('CORS_ALLOWED_ORIGINS', 'https://customer.barayacitramandiri.net,https://billing.barayacitramandiri.net'))),
+        env('APP_ENV', 'production') !== 'production'
+            ? ['http://localhost:3005', 'http://localhost:3000', 'http://127.0.0.1:3005', 'http://127.0.0.1:3000']
+            : []
+    ))),
 
-    'allowed_origins_patterns' => [
-        '/^https:\/\/.*\.barayacitramandiri\.net$/',
-    ],
+    'allowed_origins_patterns' => [],
 
     'allowed_headers' => ['*'],
 

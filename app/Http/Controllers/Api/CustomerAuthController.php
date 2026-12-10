@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class CustomerAuthController extends BaseApiController
@@ -18,11 +19,11 @@ class CustomerAuthController extends BaseApiController
     private const MAX_LOGIN_ATTEMPTS = 5;
 
     /**
-     * Rate limit key for login
+     * Rate limit key for login (scoped by IP and username)
      */
-    private function getLoginRateLimitKey(string $identifier): string
+    private function getLoginRateLimitKey(string $identifier, string $ip = ''): string
     {
-        return 'login:' . $identifier;
+        return 'login:' . sha1(strtolower(trim($identifier)) . '|' . $ip);
     }
     /**
      * Customer login with phone number/PPPoE and password
@@ -39,8 +40,8 @@ class CustomerAuthController extends BaseApiController
                 throw ValidationException::withMessages($validator->errors()->toArray());
             }
 
-            // Rate limiting based on username
-            $rateLimitKey = $this->getLoginRateLimitKey($request->username);
+            // Rate limiting based on IP + username
+            $rateLimitKey = $this->getLoginRateLimitKey($request->username, (string) $request->ip());
 
             if (RateLimiter::tooManyAttempts($rateLimitKey, self::MAX_LOGIN_ATTEMPTS)) {
                 $retryAfter = RateLimiter::availableIn($rateLimitKey);
@@ -60,22 +61,7 @@ class CustomerAuthController extends BaseApiController
             ->whereIn('status', ['aktif', 'bayar double'])
             ->first();
 
-            if (!$customer) {
-                // Increment rate limiter on failed attempt (customer not found)
-                RateLimiter::hit($rateLimitKey, 60);
-                return $this->unauthorizedResponse('Username tidak ditemukan atau akun tidak aktif');
-            }
-
-            // Check if customer has password set
-            if (!$customer->password) {
-                // Increment rate limiter on failed attempt (no password set)
-                RateLimiter::hit($rateLimitKey, 60);
-                return $this->unauthorizedResponse('Password belum diatur. Silakan hubungi admin untuk mengatur password.');
-            }
-
-            // Verify password
-            if (!Hash::check($request->password, $customer->password)) {
-                // Increment rate limiter on failed attempt (wrong password)
+            if (!$customer || !$customer->password || !Hash::check($request->password, $customer->password)) {
                 RateLimiter::hit($rateLimitKey, 60);
                 return $this->unauthorizedResponse('Username atau password salah');
             }
@@ -83,8 +69,9 @@ class CustomerAuthController extends BaseApiController
             // Clear rate limiter on successful login
             RateLimiter::clear($rateLimitKey);
 
-            // Create token
-            $token = $customer->createToken('customer-api-token', ['*'])->plainTextToken;
+            // Create token with explicit expiration
+            $expiresAt = now()->addDays(30);
+            $token = $customer->createToken('customer-api-token', ['customer'], $expiresAt)->plainTextToken;
 
             // Update last login
             $customer->update([
@@ -219,11 +206,12 @@ class CustomerAuthController extends BaseApiController
                 );
             }
 
-            // Update password
+            // Update password & revoke existing tokens
             $customer->update([
                 'password' => Hash::make($request->new_password),
                 'is_default_password' => false
             ]);
+            $customer->tokens()->delete();
 
             return $this->successResponse(null, 'Password berhasil diubah', 200);
 
@@ -256,8 +244,8 @@ class CustomerAuthController extends BaseApiController
 
             $customer = Pelanggan::findOrFail($request->customer_id);
 
-            // Generate default password (universal default)
-            $defaultPassword = '123456';
+            // Generate random temporary password (no hardcoded universal password)
+            $defaultPassword = Str::password(12, letters: true, numbers: true, symbols: false);
 
             $customer->update([
                 'password' => Hash::make($defaultPassword),

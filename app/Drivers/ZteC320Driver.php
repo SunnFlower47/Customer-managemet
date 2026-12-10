@@ -6,6 +6,7 @@ use Exception;
 use Illuminate\Support\Facades\Log;
 use App\Models\Onu;
 use App\Models\OnuService;
+use App\Support\CliInputValidator;
 
 class ZteC320Driver extends BaseOltDriver
 {
@@ -275,6 +276,7 @@ class ZteC320Driver extends BaseOltDriver
     public function getOnuDetails(string $serialNumber): array
     {
         try {
+            $serialNumber = CliInputValidator::assertSerial($serialNumber);
             $this->connect();
             
             if ($this->olt->connection_type === 'telnet') {
@@ -406,12 +408,12 @@ class ZteC320Driver extends BaseOltDriver
     public function provisionOnu(array $data): array
     {
         try {
+            $card = CliInputValidator::assertPositiveInt($data['card'] ?? 1, 'card');
+            $port = CliInputValidator::assertPositiveInt($data['port'] ?? 1, 'port');
+            $serialNumber = CliInputValidator::assertSerial((string) ($data['serial_number'] ?? ''));
+            $ontType = CliInputValidator::assertSafe((string) ($data['ont_type'] ?? 'ZTE-F660'), 'ont_type', CliInputValidator::ONT_TYPE_REGEX);
+
             $this->connect();
-            
-            $card = $data['card'] ?? 1;
-            $port = $data['port'] ?? 1;
-            $serialNumber = $data['serial_number'];
-            $ontType = $data['ont_type'] ?? 'ZTE-F660';
             
             if ($this->olt->connection_type === 'telnet') {
                 // Telnet command untuk register ONU
@@ -471,6 +473,7 @@ class ZteC320Driver extends BaseOltDriver
     public function rebootOnu(string $serialNumber): array
     {
         try {
+            $serialNumber = CliInputValidator::assertSerial($serialNumber);
             $this->connect();
             
             $onuData = $this->findOnuBySerial($serialNumber);
@@ -513,6 +516,7 @@ class ZteC320Driver extends BaseOltDriver
     public function resetOnu(string $serialNumber): array
     {
         try {
+            $serialNumber = CliInputValidator::assertSerial($serialNumber);
             $this->connect();
             
             $onuData = $this->findOnuBySerial($serialNumber);
@@ -555,6 +559,7 @@ class ZteC320Driver extends BaseOltDriver
     public function disableOnu(string $serialNumber): array
     {
         try {
+            $serialNumber = CliInputValidator::assertSerial($serialNumber);
             $this->connect();
             
             $onuData = $this->findOnuBySerial($serialNumber);
@@ -597,6 +602,7 @@ class ZteC320Driver extends BaseOltDriver
     public function enableOnu(string $serialNumber): array
     {
         try {
+            $serialNumber = CliInputValidator::assertSerial($serialNumber);
             $this->connect();
             
             $onuData = $this->findOnuBySerial($serialNumber);
@@ -639,6 +645,7 @@ class ZteC320Driver extends BaseOltDriver
     public function getOnuConfig(string $serialNumber): array
     {
         try {
+            $serialNumber = CliInputValidator::assertSerial($serialNumber);
             $this->connect();
             
             if ($this->olt->connection_type === 'telnet') {
@@ -684,34 +691,48 @@ class ZteC320Driver extends BaseOltDriver
     public function configureService(Onu $onu, OnuService $service, array $payload = []): array
     {
         try {
+            $serialNumber = CliInputValidator::assertSerial((string) $onu->serial_number);
             $this->connect();
             
-            $onuData = $this->findOnuBySerial($onu->serial_number);
+            $onuData = $this->findOnuBySerial($serialNumber);
             if (!$onuData) {
                 throw new Exception('ONU tidak ditemukan di OLT');
             }
             
             if ($this->olt->connection_type === 'telnet') {
+                $card = CliInputValidator::assertPositiveInt($onuData['card'], 'card');
+                $port = CliInputValidator::assertPositiveInt($onuData['port'], 'port');
+
                 $command = "configure terminal\n";
-                $command .= "interface gpon-olt_{$onuData['card']}/1/{$onuData['port']}\n";
-                $command .= "onu {$onu->serial_number}\n";
+                $command .= "interface gpon-olt_{$card}/1/{$port}\n";
+                $command .= "onu {$serialNumber}\n";
                 
                 // Configure VLAN
                 if ($service->vlan_id) {
-                    $command .= "vlan {$service->vlan_id}\n";
+                    $vlanId = CliInputValidator::assertPositiveInt($service->vlan_id, 'vlan_id');
+                    if ($vlanId > 4096) {
+                        throw new \InvalidArgumentException('VLAN ID harus antara 1 dan 4096.');
+                    }
+                    $command .= "vlan {$vlanId}\n";
                 }
                 
                 // Configure PPPoE
                 if ($service->wan_mode === 'pppoe' && $service->pppoe_username) {
-                    $command .= "pppoe username {$service->pppoe_username} password {$service->pppoe_password}\n";
+                    $pppoeUser = CliInputValidator::assertSafe((string) $service->pppoe_username, 'pppoe_username', CliInputValidator::PPPOE_USERNAME_REGEX);
+                    $pppoePass = CliInputValidator::assertSafe((string) ($service->pppoe_password ?? ''), 'pppoe_password', CliInputValidator::PPPOE_PASSWORD_REGEX);
+                    $command .= "pppoe username {$pppoeUser} password {$pppoePass}\n";
                 }
                 
                 // Configure Static IP
                 if ($service->wan_mode === 'static' && $service->static_ip) {
-                    $command .= "ip address {$service->static_ip} {$service->static_subnet}\n";
-                    $command .= "ip gateway {$service->static_gateway}\n";
+                    $staticIp = CliInputValidator::assertSafe((string) $service->static_ip, 'static_ip', CliInputValidator::IPV4_REGEX);
+                    $staticSubnet = CliInputValidator::assertSafe((string) ($service->static_subnet ?? ''), 'static_subnet', CliInputValidator::IPV4_REGEX);
+                    $staticGateway = CliInputValidator::assertSafe((string) ($service->static_gateway ?? ''), 'static_gateway', CliInputValidator::IPV4_REGEX);
+                    $command .= "ip address {$staticIp} {$staticSubnet}\n";
+                    $command .= "ip gateway {$staticGateway}\n";
                     if ($service->static_dns1) {
-                        $command .= "ip dns {$service->static_dns1}\n";
+                        $staticDns1 = CliInputValidator::assertSafe((string) $service->static_dns1, 'static_dns1', CliInputValidator::IPV4_REGEX);
+                        $command .= "ip dns {$staticDns1}\n";
                     }
                 }
                 

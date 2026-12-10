@@ -17,31 +17,9 @@ class OnuServiceController extends BaseController
      */
     public function store(Request $request, Onu $onu)
     {
-        $request->validate([
+        $request->validate(array_merge([
             'service_id' => 'required|integer|min:1|max:4',
-            'wan_mode' => 'required|in:pppoe,dhcp,static,bridge',
-            'vlan_id' => 'nullable|integer|min:1|max:4096',
-            'vlan_id_manual' => 'nullable|integer|min:1|max:4096',
-            'pppoe_username' => 'nullable|string|max:255|required_if:wan_mode,pppoe',
-            'pppoe_password' => 'nullable|string|max:255|required_if:wan_mode,pppoe',
-            'static_ip' => 'nullable|ip|required_if:wan_mode,static',
-            'static_gateway' => 'nullable|ip|required_if:wan_mode,static',
-            'static_subnet' => 'nullable|string|max:255|required_if:wan_mode,static',
-            'static_dns1' => 'nullable|ip',
-            'static_dns2' => 'nullable|ip',
-            'speed_profile_id' => 'nullable|exists:speed_profiles,id',
-            'is_active' => 'nullable|boolean',
-            'wifi' => 'nullable|array',
-            'wifi.enabled' => 'nullable|boolean',
-            'wifi.ssid' => 'nullable|string|max:255',
-            'wifi.password' => 'nullable|string|max:255',
-            'wifi.security' => 'nullable|string|max:50',
-            'wifi.band' => 'nullable|string|max:50',
-            'wifi.channel' => 'nullable|integer|min:1|max:165',
-            'lan_ports' => 'nullable|array',
-            'lan_ports.*.mode' => 'nullable|string|max:50',
-            'lan_ports.*.vlan' => 'nullable|integer|min:1|max:4096',
-        ]);
+        ], $this->serviceValidationRules()));
 
         // Check if service_id already exists
         $existingService = OnuService::where('onu_id', $onu->id)
@@ -93,30 +71,7 @@ class OnuServiceController extends BaseController
             return back()->with('error', 'Service tidak ditemukan.');
         }
 
-        $request->validate([
-            'wan_mode' => 'required|in:pppoe,dhcp,static,bridge',
-            'vlan_id' => 'nullable|integer|min:1|max:4096',
-            'vlan_id_manual' => 'nullable|integer|min:1|max:4096',
-            'pppoe_username' => 'nullable|string|max:255|required_if:wan_mode,pppoe',
-            'pppoe_password' => 'nullable|string|max:255|required_if:wan_mode,pppoe',
-            'static_ip' => 'nullable|ip|required_if:wan_mode,static',
-            'static_gateway' => 'nullable|ip|required_if:wan_mode,static',
-            'static_subnet' => 'nullable|string|max:255|required_if:wan_mode,static',
-            'static_dns1' => 'nullable|ip',
-            'static_dns2' => 'nullable|ip',
-            'speed_profile_id' => 'nullable|exists:speed_profiles,id',
-            'is_active' => 'nullable|boolean',
-            'wifi' => 'nullable|array',
-            'wifi.enabled' => 'nullable|boolean',
-            'wifi.ssid' => 'nullable|string|max:255',
-            'wifi.password' => 'nullable|string|max:255',
-            'wifi.security' => 'nullable|string|max:50',
-            'wifi.band' => 'nullable|string|max:50',
-            'wifi.channel' => 'nullable|integer|min:1|max:165',
-            'lan_ports' => 'nullable|array',
-            'lan_ports.*.mode' => 'nullable|string|max:50',
-            'lan_ports.*.vlan' => 'nullable|integer|min:1|max:4096',
-        ]);
+        $request->validate($this->serviceValidationRules());
 
         $vlanId = !empty($request->vlan_id_manual) ? $request->vlan_id_manual : ($request->vlan_id ?? null);
         $speedProfile = $request->speed_profile_id ? SpeedProfile::find($request->speed_profile_id) : null;
@@ -297,6 +252,37 @@ class OnuServiceController extends BaseController
         }
 
         return empty($cleaned) ? null : $cleaned;
+    }
+
+    /**
+     * Whitelist validation rules for CLI-bound ONU service parameters.
+     */
+    protected function serviceValidationRules(): array
+    {
+        return [
+            'wan_mode' => 'required|in:pppoe,dhcp,static,bridge',
+            'vlan_id' => 'nullable|integer|min:1|max:4096',
+            'vlan_id_manual' => 'nullable|integer|min:1|max:4096',
+            'pppoe_username' => ['nullable', 'string', 'max:128', 'required_if:wan_mode,pppoe', 'regex:' . \App\Support\CliInputValidator::PPPOE_USERNAME_REGEX],
+            'pppoe_password' => ['nullable', 'string', 'max:128', 'required_if:wan_mode,pppoe', 'regex:' . \App\Support\CliInputValidator::PPPOE_PASSWORD_REGEX],
+            'static_ip' => 'nullable|ip|required_if:wan_mode,static',
+            'static_gateway' => 'nullable|ip|required_if:wan_mode,static',
+            'static_subnet' => ['nullable', 'string', 'max:15', 'required_if:wan_mode,static', 'regex:' . \App\Support\CliInputValidator::IPV4_REGEX],
+            'static_dns1' => 'nullable|ip',
+            'static_dns2' => 'nullable|ip',
+            'speed_profile_id' => 'nullable|exists:speed_profiles,id',
+            'is_active' => 'nullable|boolean',
+            'wifi' => 'nullable|array',
+            'wifi.enabled' => 'nullable|boolean',
+            'wifi.ssid' => ['nullable', 'string', 'max:64', 'regex:/^[^\x00-\x1F\x7F\r\n]+$/'],
+            'wifi.password' => ['nullable', 'string', 'max:64', 'regex:' . \App\Support\CliInputValidator::PPPOE_PASSWORD_REGEX],
+            'wifi.security' => 'nullable|string|max:50',
+            'wifi.band' => 'nullable|string|max:50',
+            'wifi.channel' => 'nullable|integer|min:1|max:165',
+            'lan_ports' => 'nullable|array',
+            'lan_ports.*.mode' => 'nullable|string|max:50',
+            'lan_ports.*.vlan' => 'nullable|integer|min:1|max:4096',
+        ];
     }
 }
 

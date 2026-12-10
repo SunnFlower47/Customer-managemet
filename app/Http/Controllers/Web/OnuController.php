@@ -275,7 +275,13 @@ class OnuController extends BaseController
     public function changeSerialNumber(Request $request, Onu $onu)
     {
         $request->validate([
-            'new_serial_number' => 'required|string|max:255|unique:onus,serial_number,' . $onu->id,
+            'new_serial_number' => [
+                'required',
+                'string',
+                'max:64',
+                'regex:' . \App\Support\CliInputValidator::SERIAL_REGEX,
+                'unique:onus,serial_number,' . $onu->id,
+            ],
         ]);
 
         try {

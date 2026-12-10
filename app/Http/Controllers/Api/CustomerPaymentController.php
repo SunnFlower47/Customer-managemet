@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Events\PaymentProofSubmitted;
 use App\Http\Controllers\Controller;
 use App\Models\Pembayaran;
 use App\Models\Pelanggan;
@@ -192,6 +193,8 @@ class CustomerPaymentController extends Controller
                 'status' => 'pending',
                 'submission_method' => 'website_upload',
             ]);
+
+            PaymentProofSubmitted::dispatch($paymentProof);
 
             return response()->json([
                 'success' => true,

@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\CustomerAuthController;
 use App\Http\Controllers\Api\CustomerPaymentController;
 use App\Http\Controllers\Api\TicketController;
 use App\Http\Controllers\Api\CustomerProfileController;
+use App\Http\Controllers\Api\TelegramWebhookController;
 
 /*
 |--------------------------------------------------------------------------
@@ -192,6 +193,11 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'api.rate:60,1'])->group(functi
         Route::get('/{onu}/traffic', [\App\Http\Controllers\Api\OltApiController::class, 'getOnuTraffic'])->name('onus.traffic');
     });
 });
+
+// Telegram Bot Webhook (verified via X-Telegram-Bot-Api-Secret-Token header)
+Route::post('/telegram/webhook', [TelegramWebhookController::class, 'handle'])
+    ->middleware(['api.rate:120,1'])
+    ->name('api.telegram.webhook');
 
 // ============================================================================
 // FALLBACK ROUTE

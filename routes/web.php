@@ -22,6 +22,7 @@ use App\Http\Controllers\Web\OdpController;
 use App\Http\Controllers\Web\OdcController;
 use App\Http\Controllers\Web\MappingController;
 use App\Http\Controllers\Web\MikrotikController;
+use App\Http\Controllers\Web\TelegramLinkController;
 
 /*
 |--------------------------------------------------------------------------
@@ -155,6 +156,9 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/dashboard/clear-cache', [WebDashboardController::class, 'clearCache'])->name('dashboard.clear-cache');
     Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
     Route::get('/notifications/feed', [NotificationController::class, 'feed'])->name('notifications.feed');
+    Route::get('/telegram/link', [TelegramLinkController::class, 'show'])->name('telegram.link');
+    Route::post('/telegram/link-code', [TelegramLinkController::class, 'generate'])->name('telegram.link-code');
+    Route::delete('/telegram/unlink', [TelegramLinkController::class, 'unlink'])->name('telegram.unlink');
     Route::get('/api/server-time', function() {
         $now = now()->setTimezone('Asia/Jakarta');
         return response()->json([

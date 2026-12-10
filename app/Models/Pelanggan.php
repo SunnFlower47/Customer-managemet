@@ -170,6 +170,14 @@ class Pelanggan extends Authenticatable
     }
 
     /**
+     * Get ONUs assigned to this pelanggan.
+     */
+    public function onus()
+    {
+        return $this->hasMany(Onu::class);
+    }
+
+    /**
      * Check if pelanggan has location coordinates
      */
     public function hasLocation()

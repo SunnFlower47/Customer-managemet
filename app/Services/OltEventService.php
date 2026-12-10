@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Events\OltRecovered;
+use App\Events\OltUnreachable;
 use App\Models\Olt;
 use App\Models\OltEvent;
 use Illuminate\Support\Facades\Log;
@@ -18,13 +20,21 @@ class OltEventService
         ?array $eventData = null,
         ?string $message = null
     ): OltEvent {
-        return OltEvent::create([
+        $event = OltEvent::create([
             'olt_id' => $olt->id,
             'event_type' => $eventType,
             'severity' => $severity,
             'event_data' => $eventData,
             'message' => $message ?? $this->getDefaultMessage($eventType, $eventData),
         ]);
+
+        if ($eventType === 'connection_lost') {
+            OltUnreachable::dispatch($olt, (string) $event->message);
+        } elseif ($eventType === 'connection_restored') {
+            OltRecovered::dispatch($olt);
+        }
+
+        return $event;
     }
 
     /**

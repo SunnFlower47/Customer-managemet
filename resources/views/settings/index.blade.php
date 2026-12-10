@@ -126,6 +126,48 @@
                             </button>
                         </div>
                     </form>
+
+                    <!-- Telegram Bot Account Linking -->
+                    <div class="mt-6 pt-6 border-t border-gray-200 space-y-3">
+                        <div class="flex items-center justify-between gap-4">
+                            <div>
+                                <p class="text-xs uppercase tracking-wide text-indigo-500 font-semibold">Bot Telegram</p>
+                                <h3 class="text-sm font-semibold text-gray-900">Tautan Notifikasi & Kontrol Telegram</h3>
+                                <p class="text-xs text-gray-600">
+                                    Status:
+                                    @if(auth()->user()?->hasLinkedTelegram())
+                                        <span class="text-green-700 font-semibold">Terhubung (Chat ID: {{ auth()->user()->telegram_chat_id }})</span>
+                                    @else
+                                        <span class="text-gray-600">Belum terhubung</span>
+                                    @endif
+                                </p>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <form action="{{ route('telegram.link-code') }}" method="POST">
+                                    @csrf
+                                    <button type="submit" class="bg-indigo-600 text-white px-4 py-2 rounded-xl text-xs font-semibold hover:bg-indigo-700 transition">
+                                        Buat Kode /link (10 menit)
+                                    </button>
+                                </form>
+                                @if(auth()->user()?->hasLinkedTelegram())
+                                    <form action="{{ route('telegram.unlink') }}" method="POST">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="bg-red-50 text-red-700 border border-red-200 px-3 py-2 rounded-xl text-xs font-semibold hover:bg-red-100 transition">
+                                            Putuskan
+                                        </button>
+                                    </form>
+                                @endif
+                            </div>
+                        </div>
+                        @if(session('telegram_link_code'))
+                            <div class="bg-indigo-50 border border-indigo-200 text-indigo-900 px-4 py-3 rounded-xl text-xs space-y-1">
+                                <p class="font-semibold">Kirim pesan berikut di <strong>private chat</strong> ke Bot Telegram:</p>
+                                <p class="text-base font-mono font-bold select-all">/link {{ session('telegram_link_code') }}</p>
+                                <p class="text-indigo-700">Berlaku hingga: {{ session('telegram_link_expires_at') }}</p>
+                            </div>
+                        @endif
+                    </div>
             </div>
 
 

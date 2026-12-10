@@ -58,3 +58,15 @@ Schedule::command('billing:auto-isolir')
     ->dailyAt('09:30')
     ->withoutOverlapping()
     ->description('Auto-isolir overdue customers when ISOLIR_AUTO_ENABLED=true');
+
+// MikroTik router health check every minute
+Schedule::command('mikrotik:health')
+    ->everyMinute()
+    ->withoutOverlapping()
+    ->description('Check MikroTik router connectivity health and send DOWN/UP alerts');
+
+// Daily summary of overdue bills (one summary alert, not per-customer spam)
+Schedule::command('billing:send-overdue-summary')
+    ->dailyAt('09:45')
+    ->withoutOverlapping()
+    ->description('Send daily Telegram summary of overdue unpaid bills');

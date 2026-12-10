@@ -49,7 +49,13 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'aktif' => 'boolean',
+            'telegram_linked_at' => 'datetime',
         ];
+    }
+
+    public function hasLinkedTelegram(): bool
+    {
+        return !empty($this->telegram_chat_id);
     }
 
 

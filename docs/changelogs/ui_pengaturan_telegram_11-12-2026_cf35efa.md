@@ -1,7 +1,7 @@
 # Penambahan UI Pengaturan Operasional Bot Telegram
 
 - **Tanggal:** 11/12/2026 (`11-12-2026`)
-- **Kode Perubahan:** `cf35efa`, `0d1f1c4`
+- **Kode Perubahan:** `cf35efa`, `0d1f1c4`, `616da8d`
 - **Branch:** `feat/telegram-bot`
 
 ---
@@ -30,6 +30,7 @@
 - **Diubah:** `app/Services/TelegramService.php`, `app/Services/AlertStateService.php`, `app/Services/TelegramLinkService.php`, `app/Services/TelegramCommandService.php`, `app/Console/Commands/MikrotikHealthCommand.php`, `app/Console/Commands/SendOverdueSummaryCommand.php`, keempat listener di `app/Listeners/Telegram/`, `app/Http/Controllers/Web/SettingController.php`, `routes/web.php`, `resources/views/settings/index.blade.php`.
 
    - Menambahkan guard skema (`Schema::hasColumns`/`hasTable`) di `SettingController::index()` + banner peringatan di UI bila migrasi Telegram belum dijalankan agar `/settings` tidak error SQL `42S22`.
+   - Memperbaiki tag penutup `</div>` berlebih pada `#content-audit` di `resources/views/settings/index.blade.php` yang sebelumnya menutup `#settings-tab-content-wrapper` terlalu awal, menghapus log debug JS, serta merapikan tata letak, input, toggle kategori, status `.env`, dan tabel akun tertaut pada tab **Telegram** & tab **Settings** lainnya.
 
 ---
 

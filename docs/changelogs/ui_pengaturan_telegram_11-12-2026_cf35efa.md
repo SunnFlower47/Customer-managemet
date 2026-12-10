@@ -1,7 +1,7 @@
 # Penambahan UI Pengaturan Operasional Bot Telegram
 
 - **Tanggal:** 11/12/2026 (`11-12-2026`)
-- **Kode Perubahan:** `cf35efa`
+- **Kode Perubahan:** `cf35efa`, `0d1f1c4`
 - **Branch:** `feat/telegram-bot`
 
 ---
@@ -29,11 +29,13 @@
 - **Baru:** `database/migrations/2026_12_11_000005_create_telegram_settings_table.php`, `app/Models/TelegramSetting.php`, `app/Services/TelegramSettingService.php`, `app/Http/Controllers/Web/TelegramSettingController.php`, `tests/Feature/TelegramSettingsUiTest.php`.
 - **Diubah:** `app/Services/TelegramService.php`, `app/Services/AlertStateService.php`, `app/Services/TelegramLinkService.php`, `app/Services/TelegramCommandService.php`, `app/Console/Commands/MikrotikHealthCommand.php`, `app/Console/Commands/SendOverdueSummaryCommand.php`, keempat listener di `app/Listeners/Telegram/`, `app/Http/Controllers/Web/SettingController.php`, `routes/web.php`, `resources/views/settings/index.blade.php`.
 
+   - Menambahkan guard skema (`Schema::hasColumns`/`hasTable`) di `SettingController::index()` + banner peringatan di UI bila migrasi Telegram belum dijalankan agar `/settings` tidak error SQL `42S22`.
+
 ---
 
 ## 3. Hasil Pengujian Terakhir
 
-- Suite Telegram lengkap (4 file: `TelegramSettingsUiTest`, `TelegramFoundationAndWebhookTest`, `TelegramAlertsAndGroupingTest`, `TelegramCommandsAndIsolirConfirmationTest`): `19 passed (133 assertions)`.
+- Suite Telegram lengkap (4 file: `TelegramSettingsUiTest`, `TelegramFoundationAndWebhookTest`, `TelegramAlertsAndGroupingTest`, `TelegramCommandsAndIsolirConfirmationTest`): `20 passed (135 assertions)`.
 
 ---
 

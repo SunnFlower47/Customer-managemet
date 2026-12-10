@@ -79,20 +79,29 @@ $server = stream_socket_server('ssl://127.0.0.1:0', $errno, $errstr, STREAM_SERV
 if (!$server) { exit(2); }
 $addr = stream_socket_get_name($server, false);
 file_put_contents($portFile, explode(':', $addr)[1]);
-$deadline = time() + 8;
+$deadline = time() + 15;
 $handled = 0;
-while (time() < $deadline && $handled < 2) {
+while (time() < $deadline && $handled < 10) {
     $client = @stream_socket_accept($server, 2);
     if (!$client) { continue; }
     $handled++;
+    stream_set_timeout($client, 5);
     $buf = '';
     while (!feof($client)) {
         $chunk = @fread($client, 4096);
-        if ($chunk === '' || $chunk === false) { break; }
+        if ($chunk === false) { break; }
+        if ($chunk === '') {
+            $meta = stream_get_meta_data($client);
+            if ($meta['timed_out'] || $meta['eof']) { break; }
+            usleep(5000);
+            continue;
+        }
         $buf .= $chunk;
         if (str_contains($buf, '/login')) {
-            // Reply !done cleanly
+            // Reply !done cleanly and flush before closing socket
             fwrite($client, chr(5) . '!done' . chr(0));
+            fflush($client);
+            usleep(50000);
             $buf = '';
             break;
         }

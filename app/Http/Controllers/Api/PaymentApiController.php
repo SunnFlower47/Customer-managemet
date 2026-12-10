@@ -182,6 +182,7 @@ class PaymentApiController extends Controller
                 ], 404);
             }
 
+            $wasPaid = $payment->status === 'lunas';
             $updateData = [
                 'status' => $request->status,
                 'keterangan' => $request->keterangan
@@ -192,6 +193,10 @@ class PaymentApiController extends Controller
             }
 
             $payment->update($updateData);
+
+            if ($request->status === 'lunas' && !$wasPaid) {
+                \App\Events\PembayaranLunas::dispatch($payment->fresh(), $request->user());
+            }
 
             return response()->json([
                 'success' => true,
@@ -235,11 +240,16 @@ class PaymentApiController extends Controller
                 ], 404);
             }
 
+            $wasPaid = $payment->status === 'lunas';
             $payment->update([
                 'status' => 'lunas',
                 'tanggal_bayar' => now(),
                 'keterangan' => $request->keterangan
             ]);
+
+            if (!$wasPaid) {
+                \App\Events\PembayaranLunas::dispatch($payment->fresh(), $request->user());
+            }
 
             return response()->json([
                 'success' => true,

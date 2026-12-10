@@ -52,3 +52,9 @@ Schedule::command('mikrotik:sync')
     ->everyTenMinutes()
     ->withoutOverlapping()
     ->description('Synchronize MikroTik PPPoE users with local database');
+
+// Billing Auto-Isolir (disabled & dry-run by default via ISOLIR_AUTO_ENABLED=false / ISOLIR_DRY_RUN=true)
+Schedule::command('billing:auto-isolir')
+    ->dailyAt('09:30')
+    ->withoutOverlapping()
+    ->description('Auto-isolir overdue customers when ISOLIR_AUTO_ENABLED=true');

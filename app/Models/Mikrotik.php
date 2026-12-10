@@ -18,6 +18,7 @@ class Mikrotik extends Model
         'port',
         'use_ssl',
         'ssl_verify',
+        'isolir_profile',
         'username',
         'password',
         'routeros_version',

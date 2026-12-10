@@ -254,6 +254,8 @@ class PaymentController extends Controller
                 'keterangan' => $request->notes ?? 'Pembayaran via Payment Gateway'
             ]);
 
+            \App\Events\PembayaranLunas::dispatch($pembayaran->fresh(), $request->user());
+
             return response()->json([
                 'success' => true,
                 'message' => 'Pembayaran berhasil diverifikasi',

@@ -274,6 +274,19 @@
                         <span class="block text-xs text-gray-500">Matikan hanya jika router memakai sertifikat self-signed di jaringan privat.</span>
                     </span>
                 </label>
+
+                <div class="md:col-span-2">
+                    <label for="isolir_profile" class="block text-sm font-semibold text-gray-700 mb-2">
+                        Profile Isolir PPPoE (Opsional)
+                    </label>
+                    <input type="text"
+                           name="isolir_profile"
+                           id="isolir_profile"
+                           value="{{ old('isolir_profile', $mikrotik->isolir_profile ?? 'ISOLIR') }}"
+                           class="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 @error('isolir_profile') border-red-500 @enderror"
+                           placeholder="ISOLIR">
+                    <p class="mt-1 text-xs text-gray-500">Nama PPP Profile isolir di router ini (digunakan bila ISOLIR_MODE=profile).</p>
+                </div>
             </div>
         </div>
 

@@ -47,6 +47,7 @@ class MikrotikController extends Controller
             'port' => 'required|integer|min:1|max:65535',
             'use_ssl' => 'nullable|boolean',
             'ssl_verify' => 'nullable|boolean',
+            'isolir_profile' => 'nullable|string|max:100',
             'routeros_version' => 'nullable|in:v6,v7,v7.1+',
             'username' => 'required|string',
             'password' => 'required|string',
@@ -81,6 +82,7 @@ class MikrotikController extends Controller
             'port' => 'required|integer|min:1|max:65535',
             'use_ssl' => 'nullable|boolean',
             'ssl_verify' => 'nullable|boolean',
+            'isolir_profile' => 'nullable|string|max:100',
             'routeros_version' => 'nullable|in:v6,v7,v7.1+',
             'username' => 'required|string',
             'password' => 'nullable|string', // Nullable on update

@@ -85,12 +85,18 @@ class AdminPaymentProofController extends Controller
             'verified_at' => now(),
         ]);
 
+        $wasPaid = $pembayaran->status === 'lunas';
+
         // Update payment status to paid
         $pembayaran->update([
             'status' => 'lunas',
             'tanggal_bayar' => now(),
             'keterangan' => 'Pembayaran diverifikasi melalui bukti transfer',
         ]);
+
+        if (!$wasPaid) {
+            \App\Events\PembayaranLunas::dispatch($pembayaran->fresh(), Auth::user());
+        }
 
         return redirect()->back()->with('success', 'Bukti pembayaran berhasil diverifikasi');
     }

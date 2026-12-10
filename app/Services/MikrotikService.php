@@ -292,6 +292,20 @@ class MikrotikService
     }
 
     /**
+     * Fetch a single PPPoE secret by exact username (returns null if not found; throws on duplicate or missing .id).
+     *
+     * @throws Exception
+     */
+    public function getPppoeSecret(Mikrotik $router, string $username): ?array
+    {
+        if (!$this->connected) {
+            $this->connect($router);
+        }
+
+        return $this->findSingleRecordByUsername('/ppp/secret/print', $username, 'Secret', allowEmpty: true);
+    }
+
+    /**
      * Isolate / Disable PPPoE User on MikroTik
      *
      * @throws Exception
@@ -340,7 +354,7 @@ class MikrotikService
      *
      * @throws Exception
      */
-    public function unisolateUser(Mikrotik $router, string $username, ?string $normalProfile = null): array
+    public function unisolateUser(Mikrotik $router, string $username, ?string $normalProfile = null, bool $disabled = false): array
     {
         if (!$this->connected) {
             $this->connect($router);
@@ -351,7 +365,7 @@ class MikrotikService
 
         $params = [
             '.id' => $secretId,
-            'disabled' => 'no',
+            'disabled' => $disabled ? 'yes' : 'no',
         ];
 
         if ($normalProfile) {
@@ -364,7 +378,7 @@ class MikrotikService
         if ($router->exists && \Illuminate\Support\Facades\Schema::hasTable('mikrotik_pppoe_users')) {
             MikrotikPppoeUser::where('mikrotik_id', $router->id)
                 ->where('username', $username)
-                ->update(['status' => 'enabled']);
+                ->update(['status' => $disabled ? 'disabled' : 'enabled']);
         }
 
         return ['success' => true, 'message' => "Pelanggan '{$username}' berhasil diaktifkan kembali pada MikroTik."];

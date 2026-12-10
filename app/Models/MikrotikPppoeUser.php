@@ -25,6 +25,10 @@ class MikrotikPppoeUser extends Model
         'last_seen',
     ];
 
+    protected $hidden = [
+        'password',
+    ];
+
     protected $casts = [
         'is_active' => 'boolean',
         'last_seen' => 'datetime',

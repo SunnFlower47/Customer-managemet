@@ -111,7 +111,11 @@
                     </div>
                     <div>
                         <p class="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">SNMP Community</p>
+                        @can('manage-olt')
                         <p class="text-sm font-semibold text-gray-900 font-mono">{{ $olt->snmp_community ?? '-' }}</p>
+                        @else
+                        <p class="text-sm font-semibold text-gray-400 font-mono">••••••••</p>
+                        @endcan
                     </div>
                     <div>
                         <p class="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Total Port</p>

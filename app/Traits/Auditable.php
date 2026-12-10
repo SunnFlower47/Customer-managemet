@@ -32,7 +32,9 @@ trait Auditable
     public function auditLog($action, $oldValues = null, $newValues = null, $description = null)
     {
         $user = Auth::user();
-        
+        $oldValues = $this->sanitizeAuditValues($oldValues);
+        $newValues = $this->sanitizeAuditValues($newValues);
+
         AuditTrail::create([
             'user_type' => $user ? get_class($user) : null,
             'user_id' => $user ? $user->id : null,
@@ -46,6 +48,64 @@ trait Auditable
             'user_agent' => Request::userAgent(),
             'tags' => $description ?: $this->getAuditDescription($action),
         ]);
+    }
+
+    /**
+     * Strip sensitive attributes and redact nested secrets before persisting audit trails.
+     */
+    protected function sanitizeAuditValues(?array $values): ?array
+    {
+        if ($values === null) {
+            return null;
+        }
+
+        $excluded = array_unique(array_merge(
+            [
+                'password',
+                'remember_token',
+                'pppoe_password',
+                'snmp_community',
+                'write_snmp_community',
+                'api_key',
+                'api_secret',
+                'secret',
+                'token',
+            ],
+            method_exists($this, 'getHidden') ? $this->getHidden() : [],
+            property_exists($this, 'auditExclude') && is_array($this->auditExclude) ? $this->auditExclude : []
+        ));
+
+        foreach ($excluded as $key) {
+            unset($values[$key]);
+        }
+
+        return $this->redactNestedSecrets($values);
+    }
+
+    /**
+     * Recursively redact nested secret keys inside JSON/array payloads such as wifi_config.
+     */
+    protected function redactNestedSecrets(array $data): array
+    {
+        $secretKeys = ['password', 'pppoe_password', 'secret', 'token', 'api_key', 'snmp_community'];
+
+        foreach ($data as $k => $v) {
+            if (is_string($v)) {
+                $decoded = json_decode($v, true);
+                if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
+                    $data[$k] = $this->redactNestedSecrets($decoded);
+                    continue;
+                }
+            }
+
+            if (is_string($k) && in_array(strtolower($k), $secretKeys, true)) {
+                $data[$k] = '[REDACTED]';
+            } elseif (is_array($v)) {
+                $data[$k] = $this->redactNestedSecrets($v);
+            }
+        }
+
+        return $data;
     }
 
     /**

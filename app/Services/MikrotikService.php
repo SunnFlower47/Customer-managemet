@@ -175,8 +175,11 @@ class MikrotikService
 
                 $username = $secret['name'];
                 $syncedUsernames[] = $username;
+                $existingPppoeUser = MikrotikPppoeUser::where('mikrotik_id', $router->id)
+                    ->where('username', $username)
+                    ->first();
                 $isActive = isset($activeMap[$username]);
-                $lastSeen = $isActive ? now() : null;
+                $lastSeen = $isActive ? now() : $existingPppoeUser?->last_seen;
                 $macAddress = $activeMap[$username]['caller-id'] ?? null;
                 $profileName = $secret['profile'] ?? 'default';
                 $profileRemoteAddress = $profileMap[$profileName]['remote-address'] ?? null;

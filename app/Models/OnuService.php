@@ -38,6 +38,10 @@ class OnuService extends Model
         'is_active',
     ];
 
+    protected $hidden = [
+        'pppoe_password',
+    ];
+
     protected function casts(): array
     {
         return [

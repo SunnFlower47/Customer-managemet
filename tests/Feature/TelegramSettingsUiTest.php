@@ -16,6 +16,7 @@ use App\Services\TelegramSettingService;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 use Mockery;
 use Tests\TestCase;
 
@@ -192,6 +193,23 @@ class TelegramSettingsUiTest extends TestCase
 
         Http::assertSent(fn ($req) => str_contains($req->url(), '/setWebhook') && ($req->data()['secret_token'] ?? '') === 'env-webhook-secret');
         Http::assertSent(fn ($req) => str_contains($req->url(), '/deleteWebhook'));
+    }
+
+    public function test_settings_page_does_not_crash_when_telegram_migrations_have_not_run(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin', 'aktif' => true]);
+        $admin->assignRole('admin');
+
+        Schema::dropIfExists('telegram_settings');
+        Schema::dropIfExists('telegram_link_tokens');
+        Schema::table('users', function ($table) {
+            $table->dropUnique(['telegram_chat_id']);
+            $table->dropColumn(['telegram_chat_id', 'telegram_linked_at']);
+        });
+
+        $response = $this->actingAs($admin)->get('/settings?tab=telegram');
+        $response->assertStatus(200);
+        $response->assertSee('Migrasi Database Telegram Belum Dijalankan');
     }
 
     protected function createOltContext(): array

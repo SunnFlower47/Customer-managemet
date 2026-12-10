@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\TelegramSettingService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
@@ -37,9 +38,15 @@ class SettingController extends Controller
             'has_webhook_secret' => trim((string) config('telegram.webhook_secret', '')) !== '',
             'webhook_url' => url('/api/telegram/webhook'),
         ];
-        $telegramLinkedUsers = User::whereNotNull('telegram_chat_id')
-            ->orderBy('name')
-            ->get(['id', 'name', 'email', 'role', 'telegram_chat_id', 'telegram_linked_at']);
+        $telegramSchemaReady = Schema::hasColumns('users', ['telegram_chat_id', 'telegram_linked_at'])
+            && Schema::hasTable('telegram_settings')
+            && Schema::hasTable('telegram_link_tokens');
+
+        $telegramLinkedUsers = $telegramSchemaReady
+            ? User::whereNotNull('telegram_chat_id')
+                ->orderBy('name')
+                ->get(['id', 'name', 'email', 'role', 'telegram_chat_id', 'telegram_linked_at'])
+            : collect();
 
         return view('settings.index', [
             'companyProfile' => $companyProfile,
@@ -49,6 +56,7 @@ class SettingController extends Controller
             'telegramSettings' => $telegramSettings,
             'telegramEnvStatus' => $telegramEnvStatus,
             'telegramLinkedUsers' => $telegramLinkedUsers,
+            'telegramSchemaReady' => $telegramSchemaReady,
         ]);
     }
 

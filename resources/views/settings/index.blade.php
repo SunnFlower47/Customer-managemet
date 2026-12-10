@@ -698,6 +698,13 @@
                     </p>
                 </div>
 
+                @if(!($telegramSchemaReady ?? true))
+                    <div class="bg-amber-50 border border-amber-200 text-amber-900 px-4 py-3 rounded-xl text-xs space-y-1">
+                        <p class="font-semibold"><i class="fas fa-database mr-1.5"></i>Migrasi Database Telegram Belum Dijalankan</p>
+                        <p>Kolom <code>users.telegram_chat_id</code> atau tabel <code>telegram_settings</code> belum ada di database aktif. Jalankan <code>php artisan migrate</code> agar fitur penautan dan penyimpanan pengaturan Telegram aktif.</p>
+                    </div>
+                @endif
+
                 @if(session('success'))
                     <div class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-xl text-sm">
                         <i class="fas fa-check-circle mr-2"></i>{{ session('success') }}

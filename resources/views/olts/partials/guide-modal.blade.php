@@ -231,7 +231,7 @@
                                 <span x-text="copiedKey === 'c3xx_chk' ? 'Disalin' : 'Salin'"></span>
                             </button>
                         </div>
-                        <pre class="bg-slate-900 text-sky-300 p-4 text-xs font-mono overflow-x-auto leading-relaxed">{{ $c3xxCheckCmd }}</pre>
+                        <pre style="background-color:#0f172a;color:#7dd3fc;" class="p-4 text-xs font-mono overflow-x-auto leading-relaxed">{{ $c3xxCheckCmd }}</pre>
                     </div>
 
                     <div class="border border-gray-200 rounded-xl overflow-hidden">
@@ -243,7 +243,7 @@
                                 <span x-text="copiedKey === 'c3xx_snmp' ? 'Disalin' : 'Salin'"></span>
                             </button>
                         </div>
-                        <pre class="bg-slate-900 text-emerald-400 p-4 text-xs font-mono overflow-x-auto leading-relaxed">{{ $c3xxSnmpCmd }}</pre>
+                        <pre style="background-color:#0f172a;color:#86efac;" class="p-4 text-xs font-mono overflow-x-auto leading-relaxed">{{ $c3xxSnmpCmd }}</pre>
                     </div>
 
                     <p class="text-xs text-gray-500">
@@ -272,7 +272,7 @@
                                 <span x-text="copiedKey === 'c600_snmp' ? 'Disalin' : 'Salin'"></span>
                             </button>
                         </div>
-                        <pre class="bg-slate-900 text-emerald-400 p-4 text-xs font-mono overflow-x-auto leading-relaxed">{{ $c600SnmpCmd }}</pre>
+                        <pre style="background-color:#0f172a;color:#86efac;" class="p-4 text-xs font-mono overflow-x-auto leading-relaxed">{{ $c600SnmpCmd }}</pre>
                     </div>
 
                     <div class="border border-gray-200 rounded-xl overflow-hidden">
@@ -284,7 +284,7 @@
                                 <span x-text="copiedKey === 'c600_chk' ? 'Disalin' : 'Salin'"></span>
                             </button>
                         </div>
-                        <pre class="bg-slate-900 text-sky-300 p-4 text-xs font-mono overflow-x-auto leading-relaxed">{{ $c600CheckCmd }}</pre>
+                        <pre style="background-color:#0f172a;color:#7dd3fc;" class="p-4 text-xs font-mono overflow-x-auto leading-relaxed">{{ $c600CheckCmd }}</pre>
                     </div>
 
                     <div class="bg-amber-50 border border-amber-200 rounded-xl p-3.5 text-xs text-amber-900">
@@ -307,7 +307,7 @@
                                 <span x-text="copiedKey === 'verify_cmd' ? 'Disalin' : 'Salin'"></span>
                             </button>
                         </div>
-                        <pre class="bg-slate-900 text-amber-300 p-4 text-xs font-mono overflow-x-auto leading-relaxed">{{ $verifyCmds }}</pre>
+                        <pre style="background-color:#0f172a;color:#fde047;" class="p-4 text-xs font-mono overflow-x-auto leading-relaxed">{{ $verifyCmds }}</pre>
                     </div>
 
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">

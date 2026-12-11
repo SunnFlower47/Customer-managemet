@@ -403,16 +403,17 @@
             </div>
 
             {{-- Kartu Panduan Cepat --}}
-            <div class="bg-gradient-to-br from-slate-900 to-indigo-950 rounded-2xl p-5 text-white shadow-sm space-y-3">
-                <h2 class="text-sm font-bold flex items-center gap-2">
-                    <i class="fas fa-shield-alt text-emerald-400"></i>Panduan Koneksi Aman
+            <div style="background:linear-gradient(135deg,#0f172a 0%,#312e81 100%);color:#f8fafc;" class="rounded-2xl p-5 shadow-sm space-y-3">
+                <h2 class="text-sm font-bold flex items-center gap-2 text-white">
+                    <i class="fas fa-shield-alt" style="color:#4ade80;"></i>Panduan Koneksi Aman (v7 &amp; v6)
                 </h2>
-                <p class="text-xs text-slate-300 leading-relaxed">
-                    Butuh langkah cepat mengaktifkan <strong>API-SSL 8729</strong> di IP Publik, whitelist IP hosting, buat Profile <strong>ISOLIR</strong>, atau setup VPN WireGuard?
+                <p class="text-xs leading-relaxed" style="color:#cbd5e1;">
+                    Butuh langkah cepat mengaktifkan <strong>API-SSL 8729</strong> di IP Publik, whitelist IP hosting, buat Profile <strong>ISOLIR</strong>, atau setup VPN untuk <strong>RouterOS v7 &amp; v6</strong>?
                 </p>
                 <button type="button" x-data x-on:click="$dispatch('open-guide-mikrotik', { tab: 'public-ssl' })"
-                        class="w-full px-3.5 py-2 text-xs font-bold rounded-xl bg-white text-indigo-900 hover:bg-indigo-50 transition">
-                    <i class="fas fa-book-open mr-1.5"></i>Buka Panduan Lengkap (4 Tab)
+                        style="background-color:#ffffff;color:#1e1b4b;"
+                        class="w-full px-3.5 py-2 text-xs font-bold rounded-xl hover:opacity-95 transition">
+                    <i class="fas fa-book-open mr-1.5"></i>Buka Panduan Lengkap (v7 &amp; v6)
                 </button>
             </div>
         </aside>

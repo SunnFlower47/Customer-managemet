@@ -380,7 +380,7 @@
                         <span x-text="copied ? 'Disalin' : 'Salin'"></span>
                     </button>
                 </div>
-                <pre class="bg-slate-900 text-amber-300 rounded-xl p-3 text-[11px] font-mono overflow-x-auto leading-relaxed">php artisan olt:probe {{ $olt->kode_olt }}
+                <pre style="background-color:#0f172a;color:#fde047;" class="rounded-xl p-3 text-[11px] font-mono overflow-x-auto leading-relaxed">php artisan olt:probe {{ $olt->kode_olt }}
 php artisan olt:profile:verify {{ $olt->kode_olt }} --limit=50</pre>
                 <p class="text-[11px] text-gray-500">Menghasilkan laporan tersensor di <code class="font-mono">storage/app/olt-verify/</code> tanpa mengubah status <code class="font-mono">verified</code>.</p>
             </div>

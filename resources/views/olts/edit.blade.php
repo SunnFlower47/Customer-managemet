@@ -82,7 +82,7 @@
                 <p class="text-xs text-gray-600 leading-relaxed">
                     Jika pada halaman detail muncul peringatan <strong>ambigu</strong> (C300/C320 V2.1.0 merespons `.1012` dan `.1082`), pilih satu profil secara manual di <strong>Bagian 3</strong>. Pilihan manual tidak akan pernah ditimpa auto-detect.
                 </p>
-                <div class="bg-slate-900 rounded-xl p-3 text-[11px] font-mono text-amber-300 overflow-x-auto">
+                <div style="background-color:#0f172a;color:#fde047;" class="rounded-xl p-3 text-[11px] font-mono overflow-x-auto">
                     php artisan olt:profile:verify {{ $olt->kode_olt }} --limit=50
                 </div>
                 <button type="button" x-on:click="$dispatch('open-guide-olt', { tab: 'verify' })"

@@ -22,8 +22,10 @@
         }
     },
     init() {
+        @if($onu->olt)
         this.loadTraffic();
         setInterval(() => this.loadTraffic(), 30000); // Refresh every 30 seconds
+        @endif
     },
     editService(serviceId) {
         this.editingServiceId = serviceId;
@@ -228,48 +230,51 @@ $pelangganSearchOptionsModal = $pelanggans->map(function ($pelanggan) {
 
     <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
         <div class="space-y-6 xl:col-span-2">
-            <div class="app-card">
-                <div class="flex items-center justify-between mb-4">
-                    <h2 class="section-title">Informasi ONU</h2>
+            <div class="app-card !p-5 space-y-4">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h2 class="section-title">Informasi Perangkat</h2>
+                        <p class="text-xs text-gray-400">Identitas fiber OLT &amp; data perangkat TR-069</p>
+                    </div>
                     @can('manage-onu')
                     <button type="button" class="btn-secondary px-3 py-1.5 text-xs" @click="showInfoModal = true">
                         <i class="fas fa-pen mr-1"></i>Edit Info
                     </button>
                     @endcan
                 </div>
-                <div class="flex flex-wrap gap-3 text-sm text-gray-600">
+                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                     @foreach($infoItems as $item)
-                    <div class="flex-1 min-w-[120px]">
-                        <p class="text-xs text-gray-400 uppercase tracking-wide">{{ $item['label'] }}</p>
-                        <p class="font-semibold text-gray-900">{{ $item['value'] }}</p>
+                    <div class="rounded-xl bg-gray-50/80 border border-gray-100 px-3 py-2.5">
+                        <p class="text-[10px] font-semibold text-gray-400 uppercase tracking-wide">{{ $item['label'] }}</p>
+                        <p class="text-xs font-semibold text-gray-900 mt-0.5 truncate" title="{{ $item['value'] }}">{{ $item['value'] }}</p>
                     </div>
                     @endforeach
                 </div>
-                <div class="mt-4 grid grid-cols-2 md:grid-cols-4 gap-4 text-xs text-gray-500">
-                    <div>
-                        <p class="uppercase tracking-wide">Status Fiber / ACS</p>
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-3 pt-1 text-xs text-gray-500">
+                    <div class="rounded-xl border border-gray-100 px-3 py-2">
+                        <p class="text-[10px] uppercase tracking-wide text-gray-400">Status Fiber / ACS</p>
                         <div class="flex flex-wrap items-center gap-1.5 mt-1">
                             <span class="badge {{ $onu->status === 'online' ? 'badge-success' : ($onu->status === 'offline' ? 'badge-muted' : 'badge-danger') }}">{{ ucfirst(str_replace('_', ' ', $onu->status)) }}</span>
                             @if($onu->hasGenieAcs())
-                                <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold {{ $acsOnline ? 'bg-teal-100 text-teal-800' : 'bg-gray-100 text-gray-600' }}">
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold {{ $acsOnline ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-100 text-gray-600' }}">
                                     ACS: {{ $acsOnline ? 'Online' : 'Idle' }}
                                 </span>
                             @endif
                         </div>
                     </div>
-                    <div>
-                        <p class="uppercase tracking-wide">Uptime / Firmware</p>
+                    <div class="rounded-xl border border-gray-100 px-3 py-2">
+                        <p class="text-[10px] uppercase tracking-wide text-gray-400">Uptime / Firmware</p>
                         <p class="font-semibold text-gray-900 mt-1">{{ $onu->uptime_seconds > 0 ? $onu->uptime_formatted : gmdate('H\h i\m', $onu->duration_online) }}</p>
                         @if($onu->acs_software_version)
-                            <p class="text-[11px] text-gray-400">FW: {{ $onu->acs_software_version }}</p>
+                            <p class="text-[10px] text-gray-400 truncate" title="{{ $onu->acs_software_version }}">FW: {{ $onu->acs_software_version }}</p>
                         @endif
                     </div>
-                    <div>
-                        <p class="uppercase tracking-wide">OLT / ONT RX</p>
+                    <div class="rounded-xl border border-gray-100 px-3 py-2">
+                        <p class="text-[10px] uppercase tracking-wide text-gray-400">OLT / ONT RX</p>
                         <p class="font-semibold text-gray-900 mt-1">{{ $onu->olt_rx_power ?? '-' }} / {{ $onu->rx_power ?? $onu->acs_rx_power ?? '-' }} dBm</p>
                     </div>
-                    <div>
-                        <p class="uppercase tracking-wide">Last Inform / Event</p>
+                    <div class="rounded-xl border border-gray-100 px-3 py-2">
+                        <p class="text-[10px] uppercase tracking-wide text-gray-400">Last Inform / Event</p>
                         <p class="font-semibold text-gray-900 mt-1">{{ optional($onu->acs_last_inform_at ?? $onu->last_online_at)->diffForHumans() ?? '-' }}</p>
                     </div>
                 </div>
@@ -741,66 +746,146 @@ $pelangganSearchOptionsModal = $pelanggans->map(function ($pelanggan) {
             </div>
         </div>
 
-        <div class="space-y-6">
-            <!-- Traffic Monitoring -->
-            <div class="app-card">
-                <div class="flex items-center justify-between mb-4">
-                    <div>
-                        <h2 class="section-title">Traffic Monitoring</h2>
-                        <p class="text-xs text-gray-500">Upload & Download Bandwidth</p>
+        <div class="space-y-5">
+            <!-- Ringkasan Pelanggan & Koneksi -->
+            <div class="app-card !p-5 space-y-3">
+                <div class="flex items-center justify-between">
+                    <h2 class="section-title">Pelanggan &amp; Koneksi</h2>
+                    @can('manage-onu')
+                    <button type="button" @click="showInfoModal = true" class="text-xs font-semibold text-blue-600 hover:underline">
+                        <i class="fas fa-link mr-1"></i>{{ $onu->pelanggan ? 'Ubah' : 'Tautkan' }}
+                    </button>
+                    @endcan
+                </div>
+
+                @if($onu->pelanggan)
+                    <div class="rounded-xl border border-emerald-100 bg-emerald-50/50 p-3 space-y-1">
+                        <div class="flex items-center justify-between gap-2">
+                            <p class="text-sm font-bold text-gray-900">{{ $onu->pelanggan->nama }}</p>
+                            <span class="badge {{ $onu->pelanggan->status === 'aktif' ? 'badge-success' : 'badge-danger' }}">{{ strtoupper($onu->pelanggan->status) }}</span>
+                        </div>
+                        <p class="text-xs font-mono text-gray-600">PPPoE: {{ $onu->pelanggan->pppoe ?? '-' }}</p>
+                        @if($onu->odp)
+                            <p class="text-xs text-gray-500">ODP: {{ $onu->odp->kode_odp }} — {{ $onu->odp->nama }}</p>
+                        @endif
+                        <div class="pt-1">
+                            <a href="{{ route('pelanggans.show', $onu->pelanggan) }}" class="text-xs font-semibold text-blue-600 hover:underline">
+                                Lihat Detail Pelanggan <i class="fas fa-arrow-right ml-1 text-[10px]"></i>
+                            </a>
+                        </div>
                     </div>
-                    <button type="button" @click="refreshTraffic()" class="text-xs text-blue-600 hover:text-blue-700">
-                        <i class="fas fa-sync" :class="{ 'fa-spin': loadingTraffic }"></i> Refresh
+                @else
+                    <div class="rounded-xl border border-amber-200 bg-amber-50/60 p-3 text-xs text-amber-800 space-y-2">
+                        <p class="font-semibold"><i class="fas fa-unlink mr-1"></i>Belum tertaut ke pelanggan</p>
+                        <p class="text-[11px]">Tautkan ONT ini ke pelanggan agar muncul di profil pelanggan &amp; perintah <code>/cek</code> Telegram.</p>
+                    </div>
+                @endif
+
+                <div class="grid grid-cols-2 gap-2.5 text-xs pt-1">
+                    <div class="rounded-xl bg-gray-50 border border-gray-100 p-2.5">
+                        <p class="text-[10px] uppercase text-gray-400">WAN IP</p>
+                        <p class="font-mono font-semibold text-gray-800 mt-0.5 truncate">{{ $onu->acs_wan_ip ?? $onu->ip_address ?? '-' }}</p>
+                    </div>
+                    <div class="rounded-xl bg-gray-50 border border-gray-100 p-2.5">
+                        <p class="text-[10px] uppercase text-gray-400">Client WiFi/LAN</p>
+                        <p class="font-semibold text-gray-800 mt-0.5">{{ $onu->acs_connected_hosts_count }} aktif</p>
+                    </div>
+                    <div class="rounded-xl bg-gray-50 border border-gray-100 p-2.5 col-span-2">
+                        <p class="text-[10px] uppercase text-gray-400">SSID Utama</p>
+                        <p class="font-semibold text-gray-800 mt-0.5 truncate">
+                            {{ $onu->acs_ssid_24 ?? '-' }}
+                            @if($onu->acs_ssid_5)
+                                <span class="text-gray-400 font-normal"> · 5G: {{ $onu->acs_ssid_5 }}</span>
+                            @endif
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Riwayat Event ONU (Data Asli) -->
+            <div class="app-card !p-5 space-y-3">
+                <div class="flex items-center justify-between">
+                    <h2 class="section-title">Riwayat Event ONU</h2>
+                    <span class="text-[11px] text-gray-400">{{ $onu->events->count() }} terbaru</span>
+                </div>
+                <div class="space-y-2 text-xs">
+                    @forelse($onu->events as $event)
+                    <div class="flex items-start gap-2.5 rounded-xl border border-gray-100 px-3 py-2">
+                        <span class="w-2 h-2 rounded-full mt-1.5 shrink-0 {{ in_array($event->event_type, ['online', 'recovered', 'status_online']) ? 'bg-emerald-500' : (in_array($event->event_type, ['los', 'offline', 'dying_gasp']) ? 'bg-rose-500' : 'bg-blue-500') }}"></span>
+                        <div class="min-w-0 flex-1">
+                            <p class="font-semibold text-gray-800">{{ ucfirst(str_replace('_', ' ', $event->event_type)) }}</p>
+                            @if($event->description)
+                                <p class="text-[11px] text-gray-500 truncate" title="{{ $event->description }}">{{ $event->description }}</p>
+                            @endif
+                            <p class="text-[10px] text-gray-400 mt-0.5">{{ $event->created_at->format('d/m/Y H:i') }}</p>
+                        </div>
+                    </div>
+                    @empty
+                    <p class="text-xs text-gray-400 py-2 text-center">Belum ada riwayat event OLT/ONU.</p>
+                    @endforelse
+                </div>
+            </div>
+
+            <!-- Aksi Cepat (Nyata) -->
+            <div class="app-card !p-5 space-y-2.5">
+                <h2 class="section-title">Aksi Cepat</h2>
+                @can('manage-onu')
+                <button type="button" @click="showInfoModal = true" class="btn-secondary w-full text-xs py-2">
+                    <i class="fas fa-user-tag mr-1.5"></i>Edit Info / Tautkan Pelanggan
+                </button>
+                @endcan
+                @if($onu->hasGenieAcs() && $acsEnabled)
+                    @can('remote-onu')
+                    <form action="{{ route('onus.genieacs.summon', $onu) }}" method="POST">
+                        @csrf
+                        <button type="submit" class="btn-secondary w-full text-xs py-2">
+                            <i class="fas fa-sync mr-1.5"></i>Summon / Refresh GenieACS
+                        </button>
+                    </form>
+                    @endcan
+                @endif
+                @can('manage-company-profile')
+                <a href="{{ route('settings.index') }}#genieacs" class="btn-secondary w-full text-xs py-2 justify-center inline-flex items-center">
+                    <i class="fas fa-cog mr-1.5"></i>Pengaturan GenieACS
+                </a>
+                @endcan
+                @can('manage-onu')
+                <form action="{{ route('onus.destroy', $onu) }}" method="POST" onsubmit="return confirm('Yakin hapus ONU ini dari database lokal?')">
+                    @csrf @method('DELETE')
+                    <button type="submit" class="btn-danger w-full text-xs py-2">
+                        <i class="fas fa-trash mr-1.5"></i>Hapus ONU
+                    </button>
+                </form>
+                @endcan
+            </div>
+
+            @if($onu->olt)
+            <!-- Traffic Monitoring (hanya bila terhubung OLT) -->
+            <div class="app-card !p-5">
+                <div class="flex items-center justify-between mb-3">
+                    <div>
+                        <h2 class="section-title">Traffic OLT</h2>
+                        <p class="text-[11px] text-gray-400">Estimasi bandwidth port PON</p>
+                    </div>
+                    <button type="button" @click="refreshTraffic()" class="text-xs text-blue-600 hover:text-blue-700 font-semibold">
+                        <i class="fas fa-sync" :class="{ 'fa-spin': loadingTraffic }"></i>
                     </button>
                 </div>
-
-                <!-- Current Speed -->
-                <div class="grid grid-cols-2 gap-4 mb-4">
-                    <div class="bg-blue-50 rounded-xl p-4 border border-blue-100">
-                        <p class="text-xs text-blue-600 uppercase tracking-wide mb-1">Download</p>
-                        <p class="text-2xl font-bold text-blue-700" x-text="currentDownload + ' Mbps'">0 Mbps</p>
+                <div class="grid grid-cols-2 gap-3 mb-3">
+                    <div class="bg-blue-50 rounded-xl p-3 border border-blue-100">
+                        <p class="text-[10px] text-blue-600 uppercase font-semibold">Download</p>
+                        <p class="text-lg font-bold text-blue-700" x-text="currentDownload + ' Mbps'">0 Mbps</p>
                     </div>
-                    <div class="bg-green-50 rounded-xl p-4 border border-green-100">
-                        <p class="text-xs text-green-600 uppercase tracking-wide mb-1">Upload</p>
-                        <p class="text-2xl font-bold text-green-700" x-text="currentUpload + ' Mbps'">0 Mbps</p>
+                    <div class="bg-green-50 rounded-xl p-3 border border-green-100">
+                        <p class="text-[10px] text-green-600 uppercase font-semibold">Upload</p>
+                        <p class="text-lg font-bold text-green-700" x-text="currentUpload + ' Mbps'">0 Mbps</p>
                     </div>
                 </div>
-
-                <!-- Chart -->
-                <div class="relative" style="height: 250px;">
+                <div class="relative" style="height: 170px;">
                     <canvas id="trafficChart" x-ref="trafficChart"></canvas>
                 </div>
             </div>
-
-            <div class="app-card">
-                <h2 class="section-title">Log Monitoring</h2>
-                <div class="mt-3 space-y-2 text-xs text-gray-600">
-                    <p>Uptime: {{ $onu->uptime_formatted }}</p>
-                    <p>Durasi Online: {{ gmdate('H:i:s', $onu->duration_online) }}</p>
-                </div>
-                <div class="mt-4 space-y-3 text-xs text-gray-500">
-                    @foreach(range(1,6) as $i)
-                    <div class="flex items-center gap-2">
-                        <span class="w-2 h-2 rounded-full {{ $i % 2 ? 'bg-green-500' : 'bg-yellow-500' }}"></span>
-                        <span>{{ now()->subMinutes($i * 5)->format('Y-m-d H:i') }}</span>
-                        <span>{{ $i % 2 ? 'Online' : 'DyingGasp' }}</span>
-                    </div>
-                    @endforeach
-                </div>
-            </div>
-            <div class="app-card">
-                <h2 class="section-title">Aksi Cepat</h2>
-                <div class="space-y-2 text-sm">
-                    <button class="btn-secondary w-full"><i class="fas fa-sync mr-2"></i>Sync Data Lokal</button>
-                    <button class="btn-secondary w-full"><i class="fas fa-file-export mr-2"></i>Export Config</button>
-                    @can('manage-onu')
-                    <form action="{{ route('onus.destroy', $onu) }}" method="POST" onsubmit="return confirm('Yakin hapus ONU ini?')">
-                        @csrf @method('DELETE')
-                        <button type="submit" class="btn-danger w-full"><i class="fas fa-trash mr-2"></i>Hapus ONU</button>
-                    </form>
-                    @endcan
-                </div>
-            </div>
+            @endif
         </div>
     </div>
 </div>

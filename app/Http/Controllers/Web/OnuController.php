@@ -137,7 +137,14 @@ class OnuController extends BaseController
      */
     public function show(Onu $onu, GenieAcsSettingService $genieAcsSettings)
     {
-        $onu->load(['olt', 'ponPort', 'pelanggan', 'odp', 'services.speedProfile']);
+        $onu->load([
+            'olt',
+            'ponPort',
+            'pelanggan',
+            'odp',
+            'services.speedProfile',
+            'events' => fn ($q) => $q->latest()->limit(6),
+        ]);
 
         // Get latest details from OLT only when linked to an OLT
         $details = $onu->olt ? $this->onuService->getOnuDetails($onu) : ['success' => false, 'message' => 'Standalone GenieACS'];

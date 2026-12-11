@@ -8,20 +8,14 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-// Schedule smart bill generation daily at 9:00 AM
+// Unified bill generation controlled by Pengaturan Tagihan (Settings -> Tagihan)
+// Runs daily at 08:00 WIB:
+// - mode "monthly_first": generates all eligible bills on/after monthly_generate_day (idempotent catch-up)
+// - mode "per_payment_date": generates bills as each customer reaches their payment day (Feb/30-day safe)
 Schedule::command('bills:generate-smart')
-    ->dailyAt('09:00')
-    ->description('Generate bills based on customer payment dates and check payment status');
-
-// Schedule accurate monthly bill generation on the 1st of every month at 8:00 AM
-Schedule::command('bills:generate-monthly-accurate')
-    ->monthlyOn(1, '08:00')
-    ->description('Generate accurate monthly bills for all active customers');
-
-// Keep the old monthly command as backup
-Schedule::command('bills:generate-monthly')
-    ->monthlyOn(1, '09:00')
-    ->description('Generate monthly bills for all active customers (backup method)');
+    ->dailyAt('08:00')
+    ->withoutOverlapping()
+    ->description('Generate monthly bills according to Billing Settings');
 
 // OLT Monitoring - Monitor all OLTs every 30 seconds
 // Hanya aktif jika OLT_AUTO_SYNC_ENABLED=true di .env (default: true)

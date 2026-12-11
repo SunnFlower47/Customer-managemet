@@ -316,51 +316,23 @@ class PaymentApiController extends Controller
         }
 
         try {
-            $bulan = $request->bulan;
-            $tahun = $request->tahun;
+            $bulan = (int) $request->bulan;
+            $tahun = (int) $request->tahun;
 
-            // Check if payments already exist for this period
-            $existingPayments = Pembayaran::where('bulan_tagihan', $bulan)
-                ->where('tahun_tagihan', $tahun)
-                ->count();
-
-            if ($existingPayments > 0) {
-                return response()->json([
-                    'success' => false,
-                    'message' => "Tagihan untuk bulan {$bulan}/{$tahun} sudah ada"
-                ], 400);
-            }
-
-            // Get all active customers
-            $customers = Pelanggan::with('paket')->where('status', 'aktif')->get();
-            $generatedCount = 0;
-
-            foreach ($customers as $customer) {
-                // Generate unique payment code
-                $kodePembayaran = $this->generateKodePembayaran($customer, $bulan, $tahun);
-
-                Pembayaran::create([
-                    'pelanggan_id' => $customer->id,
-                    'kode_pembayaran' => $kodePembayaran,
-                    'paket_id' => $customer->paket_id,
-                    'nama_paket' => $customer->paket->nama_paket,
-                    'harga_paket' => $customer->paket->harga,
-                    'jumlah' => $customer->paket->harga,
-                    'bulan_tagihan' => $bulan,
-                    'tahun_tagihan' => $tahun,
-                    'status' => 'belum_bayar',
-                    'penagih_id' => $customer->penagih_id,
-                    'nama_penagih' => $customer->penagih->nama ?? null
-                ]);
-
-                $generatedCount++;
-            }
+            $summary = app(\App\Services\BillingGenerationService::class)->generateForPeriod(
+                month: $bulan,
+                year: $tahun,
+                ignoreDueDate: true,
+                respectNewCustomerRule: true,
+            );
 
             return response()->json([
                 'success' => true,
-                'message' => "Berhasil generate {$generatedCount} tagihan untuk bulan {$bulan}/{$tahun}",
+                'message' => "Berhasil generate {$summary['generated']} tagihan untuk bulan {$bulan}/{$tahun}",
                 'data' => [
-                    'generated_count' => $generatedCount,
+                    'generated_count' => $summary['generated'],
+                    'skipped_existing' => $summary['skipped_existing'],
+                    'skipped_new_customer' => $summary['skipped_new_customer'],
                     'bulan' => $bulan,
                     'tahun' => $tahun,
                     'generated_at' => now()->format('d/m/Y H:i:s')

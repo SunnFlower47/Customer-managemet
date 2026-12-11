@@ -545,47 +545,31 @@ class PembayaranController extends BaseController
     }
 
     /**
-     * Generate bills for current month
+     * Generate bills for current month (idempotent per customer via BillingGenerationService)
      */
     public function generateBills(Request $request)
     {
         $currentMonth = Carbon::now()->month;
         $currentYear = Carbon::now()->year;
 
-        // Check if bills already exist
-        $existingBills = Pembayaran::where('bulan_tagihan', $currentMonth)
-            ->where('tahun_tagihan', $currentYear)
-            ->count();
+        $summary = app(\App\Services\BillingGenerationService::class)->generateForPeriod(
+            month: $currentMonth,
+            year: $currentYear,
+            ignoreDueDate: true,
+            respectNewCustomerRule: true,
+        );
 
-        if ($existingBills > 0) {
-            return redirect()->back()
-                ->with('error', "Tagihan untuk bulan {$currentMonth}/{$currentYear} sudah ada.");
+        if ($summary['generated'] === 0) {
+            return redirect()->back()->with(
+                'success',
+                "Tidak ada tagihan baru yang perlu dibuat untuk bulan {$currentMonth}/{$currentYear} (sudah ada: {$summary['skipped_existing']}, pelanggan baru ditunda: {$summary['skipped_new_customer']})."
+            );
         }
 
-        // Include customers with status 'aktif' or 'bayar double' (both can receive bills)
-        $activeCustomers = Pelanggan::whereIn('status', ['aktif', 'bayar double'])
-            ->with(['paket', 'penagih'])
-            ->get();
-
-        $generatedCount = 0;
-
-        foreach ($activeCustomers as $customer) {
-            Pembayaran::create([
-                'kode_pembayaran' => $this->generateKodePembayaran(),
-                'pelanggan_id' => $customer->id,
-                'bulan_tagihan' => $currentMonth,
-                'tahun_tagihan' => $currentYear,
-                'jumlah' => $customer->paket->harga,
-                'status' => 'belum_bayar',
-                'penagih_id' => $customer->penagih_id,
-                'keterangan' => "Tagihan bulan {$currentMonth}/{$currentYear}",
-            ]);
-
-            $generatedCount++;
-        }
-
-        return redirect()->back()
-            ->with('success', "Berhasil generate {$generatedCount} tagihan untuk bulan {$currentMonth}/{$currentYear}.");
+        return redirect()->back()->with(
+            'success',
+            "Berhasil generate {$summary['generated']} tagihan baru untuk bulan {$currentMonth}/{$currentYear} (dilewati sudah ada: {$summary['skipped_existing']}, pelanggan baru ditunda: {$summary['skipped_new_customer']})."
+        );
     }
 
     /**

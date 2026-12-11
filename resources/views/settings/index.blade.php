@@ -70,6 +70,14 @@
                     <span class="text-[10px] sm:text-xs font-semibold text-center leading-tight">Telegram</span>
                 </div>
             </button>
+            <button type="button" class="tab-button-mobile flex-shrink-0" data-settings-tab="billing" id="tab-billing">
+                <div class="flex flex-col items-center p-2 sm:p-3 min-w-[70px] sm:min-w-[80px]">
+                    <div class="w-8 h-8 sm:w-10 sm:h-10 bg-emerald-100 rounded-lg flex items-center justify-center mb-1 sm:mb-2">
+                        <i class="fas fa-file-invoice-dollar text-emerald-600 text-sm sm:text-base"></i>
+                    </div>
+                    <span class="text-[10px] sm:text-xs font-semibold text-center leading-tight">Tagihan</span>
+                </div>
+            </button>
         </nav>
         <div class="tab-scroll-indicator sm:hidden">
             <span class="text-[11px] font-medium text-slate-500 flex items-center gap-2">
@@ -930,6 +938,152 @@
                         </div>
                     @endif
                 </div>
+            </div>
+
+            <!-- Billing Settings Tab -->
+            <div id="content-billing" class="tab-content hidden space-y-6" data-settings-content="billing">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div>
+                        <p class="text-xs uppercase tracking-wide text-emerald-600 font-semibold">Otomasi Billing</p>
+                        <h2 class="text-base font-semibold text-gray-900">Pengaturan Generate Tagihan Bulanan</h2>
+                        <p class="text-xs text-gray-500 mt-1">Atur jadwal penerbitan tagihan otomatis dan aturan penagihan untuk pelanggan baru.</p>
+                    </div>
+                    <form action="{{ route('settings.billing.run-now') }}" method="POST">
+                        @csrf
+                        <button type="submit"
+                                class="inline-flex items-center px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition">
+                            <i class="fas fa-play mr-2"></i>Generate Tagihan Sekarang
+                        </button>
+                    </form>
+                </div>
+
+                @if(empty($billingSchemaReady))
+                    <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs sm:text-sm text-amber-800">
+                        <i class="fas fa-exclamation-triangle mr-2"></i>
+                        Tabel <code>billing_settings</code> belum tersedia di database. Jalankan <code>php artisan migrate</code> agar pengaturan dapat disimpan.
+                    </div>
+                @endif
+
+                <form action="{{ route('settings.billing.update') }}" method="POST" class="space-y-5">
+                    @csrf
+                    @method('PUT')
+
+                    <div class="rounded-2xl border border-gray-200 bg-gray-50/70 p-4 sm:p-5 space-y-4">
+                        <label class="flex items-start gap-3 cursor-pointer">
+                            <input type="checkbox"
+                                   name="auto_generate_enabled"
+                                   value="1"
+                                   class="mt-1 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500"
+                                   @checked($billingSettings['auto_generate_enabled'] ?? true)>
+                            <div>
+                                <span class="block text-sm font-semibold text-gray-900">Aktifkan Auto-Generate Tagihan (Cronjob)</span>
+                                <span class="block text-xs text-gray-500 mt-0.5">Saat aktif, scheduler harian (08:00 WIB) otomatis menerbitkan tagihan sesuai mode yang dipilih tanpa duplikasi.</span>
+                            </div>
+                        </label>
+
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+                            <div>
+                                <label for="billing_generation_mode" class="block text-sm font-semibold text-gray-700 mb-2">
+                                    Mode Penerbitan Tagihan
+                                </label>
+                                <select id="billing_generation_mode"
+                                        name="generation_mode"
+                                        class="w-full px-4 py-3 border border-gray-200 rounded-xl bg-white text-sm font-medium focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500">
+                                    <option value="monthly_first" @selected(($billingSettings['generation_mode'] ?? 'monthly_first') === 'monthly_first')>
+                                        Serentak Awal Bulan (Semua Pelanggan Aktif)
+                                    </option>
+                                    <option value="per_payment_date" @selected(($billingSettings['generation_mode'] ?? 'monthly_first') === 'per_payment_date')>
+                                        Bertahap Sesuai Tanggal Bayar Pelanggan
+                                    </option>
+                                </select>
+                                <p class="text-xs text-gray-500 mt-1.5">
+                                    <strong>Serentak Awal Bulan</strong>: semua pelanggan aktif langsung dapat tagihan mulai tanggal terbit bulanan.
+                                    <strong>Bertahap</strong>: tagihan terbit saat memasuki <code>tanggal_pembayaran</code> masing-masing (aman untuk tgl 29–31 di Februari).
+                                </p>
+                            </div>
+
+                            <div>
+                                <label for="billing_monthly_generate_day" class="block text-sm font-semibold text-gray-700 mb-2">
+                                    Tanggal Terbit Bulanan (Mode Serentak)
+                                </label>
+                                <input type="number"
+                                       id="billing_monthly_generate_day"
+                                       name="monthly_generate_day"
+                                       min="1"
+                                       max="28"
+                                       value="{{ old('monthly_generate_day', $billingSettings['monthly_generate_day'] ?? 1) }}"
+                                       class="w-full px-4 py-3 border border-gray-200 rounded-xl bg-white text-sm font-medium focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                                       required>
+                                <p class="text-xs text-gray-500 mt-1.5">Nilai 1–28 (default: 1). Jika cron sempat terlewat pada tanggal tsb, hari berikutnya otomatis catch-up.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="rounded-2xl border border-gray-200 bg-white p-4 sm:p-5 space-y-4">
+                        <div>
+                            <h3 class="text-sm font-semibold text-gray-900">Aturan Pelanggan Baru</h3>
+                            <p class="text-xs text-gray-500 mt-0.5">Menentukan apakah pelanggan yang <code>tanggal_mulai</code>-nya di bulan berjalan langsung ditagih paket bulan ini atau mulai bulan depan.</p>
+                        </div>
+
+                        <label class="flex items-start gap-3 cursor-pointer">
+                            <input type="checkbox"
+                                   id="bill_new_customer_immediately"
+                                   name="bill_new_customer_immediately"
+                                   value="1"
+                                   class="mt-1 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500"
+                                   @checked($billingSettings['bill_new_customer_immediately'] ?? false)>
+                            <div>
+                                <span class="block text-sm font-semibold text-gray-900">Tagih Pelanggan Baru di Bulan Pemasangan (Prabayar)</span>
+                                <span class="block text-xs text-gray-500 mt-0.5">
+                                    Jika <strong>nonaktif (Pascabayar — rekomendasi default)</strong>, pelanggan yang baru mulai bulan ini tidak ditagih bulan ini dan baru mulai ditagih bulan berikutnya.
+                                </span>
+                            </div>
+                        </label>
+
+                        <div class="max-w-md">
+                            <label for="new_customer_cutoff_day" class="block text-sm font-semibold text-gray-700 mb-2">
+                                Batas Tanggal Pemasangan / Cutoff Day (Opsional, 1–31)
+                            </label>
+                            <input type="number"
+                                   id="new_customer_cutoff_day"
+                                   name="new_customer_cutoff_day"
+                                   min="1"
+                                   max="31"
+                                   placeholder="Kosongkan jika tanpa batas"
+                                   value="{{ old('new_customer_cutoff_day', $billingSettings['new_customer_cutoff_day'] ?? '') }}"
+                                   class="w-full px-4 py-3 border border-gray-200 rounded-xl bg-gray-50 focus:bg-white text-sm font-medium focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500">
+                            <p class="text-xs text-gray-500 mt-1.5">
+                                Hanya berlaku jika mode Prabayar aktif. Contoh: isi <strong>20</strong> agar pelanggan yang pasang tanggal 21–31 tidak kena tagihan penuh bulan ini (mulai ditagih bulan depan).
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="rounded-2xl border border-gray-200 bg-white p-4 sm:p-5 space-y-3">
+                        <label class="flex items-start gap-3 cursor-pointer">
+                            <input type="checkbox"
+                                   name="include_bayar_double"
+                                   value="1"
+                                   class="mt-1 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500"
+                                   @checked($billingSettings['include_bayar_double'] ?? true)>
+                            <div>
+                                <span class="block text-sm font-semibold text-gray-900">Ikutkan Pelanggan Status "Bayar Double"</span>
+                                <span class="block text-xs text-gray-500 mt-0.5">Selain status <code>aktif</code>, pelanggan berstatus <code>bayar double</code> juga ikut dibuatkan tagihan bulanan.</span>
+                            </div>
+                        </label>
+                    </div>
+
+                    <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600 space-y-1.5">
+                        <p class="font-semibold text-slate-800"><i class="fas fa-clock mr-1.5 text-slate-500"></i>Konfigurasi Cronjob Server (1 baris cukup untuk semua jadwal Laravel)</p>
+                        <code class="block bg-slate-900 text-emerald-300 px-3 py-2 rounded-lg overflow-x-auto">* * * * * cd {{ base_path() }} &amp;&amp; php artisan schedule:run &gt;&gt; /dev/null 2&gt;&amp;1</code>
+                    </div>
+
+                    <div class="flex justify-end">
+                        <button type="submit"
+                                class="bg-gradient-to-r from-emerald-600 to-emerald-700 text-white px-6 py-3 rounded-xl text-sm font-semibold hover:shadow-lg transition">
+                            <i class="fas fa-save mr-2"></i>Simpan Pengaturan Tagihan
+                        </button>
+                    </div>
+                </form>
             </div>
         </div>
     </div>

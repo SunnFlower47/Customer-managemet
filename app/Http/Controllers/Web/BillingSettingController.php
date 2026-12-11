@@ -1,0 +1,65 @@
+<?php
+
+namespace App\Http\Controllers\Web;
+
+use App\Http\Controllers\Controller;
+use App\Services\BillingGenerationService;
+use App\Services\BillingSettingService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
+
+class BillingSettingController extends Controller
+{
+    public function update(Request $request, BillingSettingService $settings): RedirectResponse
+    {
+        if (!Schema::hasTable('billing_settings')) {
+            return redirect()
+                ->route('settings.index', ['tab' => 'billing'])
+                ->with('error', 'Tabel billing_settings belum tersedia di database. Jalankan: php artisan migrate');
+        }
+
+        $validated = $request->validate([
+            'generation_mode' => 'required|in:monthly_first,per_payment_date',
+            'monthly_generate_day' => 'required|integer|min:1|max:28',
+            'new_customer_cutoff_day' => 'nullable|integer|min:1|max:31',
+        ]);
+
+        $billNewImmediately = $request->boolean('bill_new_customer_immediately');
+
+        $settings->save([
+            'auto_generate_enabled' => $request->boolean('auto_generate_enabled'),
+            'generation_mode' => $validated['generation_mode'],
+            'monthly_generate_day' => (int) $validated['monthly_generate_day'],
+            'bill_new_customer_immediately' => $billNewImmediately,
+            'new_customer_cutoff_day' => $billNewImmediately && isset($validated['new_customer_cutoff_day']) && $validated['new_customer_cutoff_day'] !== ''
+                ? (int) $validated['new_customer_cutoff_day']
+                : null,
+            'include_bayar_double' => $request->boolean('include_bayar_double'),
+        ]);
+
+        return redirect()
+            ->route('settings.index', ['tab' => 'billing'])
+            ->with('success', 'Pengaturan generate tagihan berhasil disimpan.');
+    }
+
+    public function runNow(BillingGenerationService $generator): RedirectResponse
+    {
+        $summary = $generator->generateForSchedule(force: true);
+
+        $message = sprintf(
+            'Generate tagihan periode %d/%d selesai (mode: %s). Dibuat: %d, sudah ada: %d, pelanggan baru ditunda: %d, belum jatuh tempo: %d.',
+            $summary['month'],
+            $summary['year'],
+            $summary['mode'],
+            $summary['generated'],
+            $summary['skipped_existing'],
+            $summary['skipped_new_customer'],
+            $summary['skipped_not_due_yet']
+        );
+
+        return redirect()
+            ->route('settings.index', ['tab' => 'billing'])
+            ->with('success', $message);
+    }
+}

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Web;
 use App\Http\Controllers\Controller;
 use App\Models\CompanyProfile;
 use App\Models\User;
+use App\Services\BillingSettingService;
 use App\Services\TelegramSettingService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -26,13 +27,17 @@ class SettingController extends Controller
     /**
      * Show settings dashboard
      */
-    public function index(TelegramSettingService $telegramSettingService)
-    {
+    public function index(
+        TelegramSettingService $telegramSettingService,
+        BillingSettingService $billingSettingService
+    ) {
         $companyProfile = CompanyProfile::first();
         $backups = $this->getBackupFiles();
         $roles = Role::with('permissions')->get();
         $permissions = Permission::all();
         $telegramSettings = $telegramSettingService->getEffective();
+        $billingSettings = $billingSettingService->getEffective();
+        $billingSchemaReady = Schema::hasTable('billing_settings');
         $telegramEnvStatus = [
             'has_bot_token' => trim((string) config('telegram.bot_token', '')) !== '',
             'has_webhook_secret' => trim((string) config('telegram.webhook_secret', '')) !== '',
@@ -57,6 +62,8 @@ class SettingController extends Controller
             'telegramEnvStatus' => $telegramEnvStatus,
             'telegramLinkedUsers' => $telegramLinkedUsers,
             'telegramSchemaReady' => $telegramSchemaReady,
+            'billingSettings' => $billingSettings,
+            'billingSchemaReady' => $billingSchemaReady,
         ]);
     }
 

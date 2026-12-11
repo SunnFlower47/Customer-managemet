@@ -22,6 +22,7 @@ use App\Http\Controllers\Web\OdpController;
 use App\Http\Controllers\Web\OdcController;
 use App\Http\Controllers\Web\MappingController;
 use App\Http\Controllers\Web\MikrotikController;
+use App\Http\Controllers\Web\BillingSettingController;
 use App\Http\Controllers\Web\TelegramLinkController;
 use App\Http\Controllers\Web\TelegramSettingController;
 
@@ -418,6 +419,10 @@ Route::middleware(['auth'])->group(function () {
         Route::put('/settings/telegram', [TelegramSettingController::class, 'update'])->name('settings.telegram.update');
         Route::post('/settings/telegram/test', [TelegramSettingController::class, 'testConnection'])->name('settings.telegram.test');
         Route::post('/settings/telegram/webhook/sync', [TelegramSettingController::class, 'syncWebhook'])->name('settings.telegram.webhook.sync');
+
+        // Billing Generation Settings
+        Route::put('/settings/billing', [BillingSettingController::class, 'update'])->name('settings.billing.update');
+        Route::post('/settings/billing/run-now', [BillingSettingController::class, 'runNow'])->name('settings.billing.run-now');
         Route::post('/settings/telegram/webhook/delete', [TelegramSettingController::class, 'deleteWebhook'])->name('settings.telegram.webhook.delete');
         Route::delete('/settings/telegram/linked-users/{user}', [TelegramSettingController::class, 'unlinkUser'])->name('settings.telegram.unlink-user');
     });

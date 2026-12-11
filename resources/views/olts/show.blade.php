@@ -86,8 +86,37 @@
                             <i class="fas fa-check-double mr-1.5"></i>Terverifikasi
                         </span>
                         @endif
+
+                        @if($capabilities->profileId)
+                        <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold bg-blue-50 text-blue-800 border border-blue-200">
+                            <i class="fas fa-sliders-h mr-1.5"></i>Profil: {{ $capabilities->profileId }}
+                            ({{ $capabilities->selectionMode === 'manual' ? 'Manual' : 'Auto-detect' }})
+                        </span>
+                        @endif
+
+                        @php
+                            $conf = $capabilities->confidenceSummary ?? [];
+                            $overallConf = $conf['overall'] ?? 'low';
+                            $confClass = $overallConf === 'high'
+                                ? 'bg-green-50 text-green-800 border-green-200'
+                                : ($overallConf === 'medium'
+                                    ? 'bg-blue-50 text-blue-800 border-blue-200'
+                                    : 'bg-orange-50 text-orange-800 border-orange-200');
+                        @endphp
+                        @if(!empty($conf['total']))
+                            <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold border {{ $confClass }}"
+                                  title="Confidence field: high={{ $conf['high'] ?? 0 }}, medium={{ $conf['medium'] ?? 0 }}, low={{ $conf['low'] ?? 0 }}">
+                                <i class="fas fa-shield-alt mr-1.5"></i>Confidence: {{ strtoupper($overallConf) }}
+                                (H:{{ $conf['high'] ?? 0 }} / M:{{ $conf['medium'] ?? 0 }} / L:{{ $conf['low'] ?? 0 }})
+                            </span>
+                        @endif
                     @endif
                 </div>
+                @if(isset($capabilities) && $capabilities->ambiguityWarning)
+                <p class="mt-2 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-1.5">
+                    <i class="fas fa-exclamation-circle mr-1"></i>{{ $capabilities->ambiguityWarning }}
+                </p>
+                @endif
             </div>
             <div class="text-right">
                 <p class="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Kode OLT</p>

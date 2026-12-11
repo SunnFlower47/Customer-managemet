@@ -38,12 +38,22 @@ class OltDriverFactory
         /** @var OltProfileRegistry $registry */
         $registry = app(OltProfileRegistry::class);
 
-        // Optional SNMP auto-detect when vendor/model/firmware are missing and SNMP is enabled
-        if ($allowNetworkAutoDetect && empty($probeFacts) && in_array($olt->connection_type, ['snmp', null, ''], true) && empty($olt->vendor)) {
-            $probeFacts = self::tryAutoDetectFacts($olt);
+        $snmp = null;
+        $connType = strtolower((string) ($olt->connection_type ?? 'snmp'));
+        $hasManualOverride = trim((string) ($olt->profile_id ?? '')) !== '';
+
+        // Optional SNMP auto-detect when no manual profile_id is set
+        if ($allowNetworkAutoDetect && !$hasManualOverride && in_array($connType, ['snmp', ''], true)) {
+            $snmp = app(SnmpClientInterface::class);
+            if (empty($probeFacts)) {
+                $probeFacts = self::tryAutoDetectFacts($olt);
+            }
         }
 
-        $profile = $registry->resolve($olt, $probeFacts);
+        $resolved = $registry->resolveWithMeta($olt, $probeFacts, $snmp);
+        $profile = $resolved['profile'];
+        $selectionMode = $resolved['selection_mode'];
+        $ambiguityWarning = $resolved['warning'];
 
         if ($profile !== null) {
             if ($profile->driverClass && class_exists($profile->driverClass)) {
@@ -55,12 +65,11 @@ class OltDriverFactory
                 return $custom;
             }
 
-            $connType = strtolower((string) ($olt->connection_type ?? 'snmp'));
             if (in_array($connType, ['telnet', 'ssh'], true)) {
-                return new ProfileDrivenCliDriver($olt, $profile);
+                return new ProfileDrivenCliDriver($olt, $profile, null, null, $selectionMode, $ambiguityWarning);
             }
 
-            return new ProfileDrivenSnmpDriver($olt, $profile);
+            return new ProfileDrivenSnmpDriver($olt, $profile, $snmp, $selectionMode, $ambiguityWarning);
         }
 
         // Legacy fallback ONLY when explicitly opted in via compatibility flag

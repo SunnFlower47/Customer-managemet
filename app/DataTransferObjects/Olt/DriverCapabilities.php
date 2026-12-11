@@ -2,20 +2,24 @@
 
 namespace App\DataTransferObjects\Olt;
 
-class DriverCapabilities
+readonly class DriverCapabilities
 {
     /**
      * @param array<string, bool> $features
+     * @param array{high?: int, medium?: int, low?: int, total?: int, overall?: string} $confidenceSummary
      */
     public function __construct(
-        public readonly array $features = [],
-        public readonly ?string $profileId = null,
-        public readonly ?string $profileName = null,
-        public readonly bool $verified = false,
-        public readonly bool $limited = false,
-        public readonly bool $experimental = false,
-        public readonly bool $isMock = false,
-        public readonly ?string $source = null
+        public array $features,
+        public ?string $profileId = null,
+        public ?string $profileName = null,
+        public bool $verified = false,
+        public bool $limited = false,
+        public bool $experimental = false,
+        public bool $isMock = false,
+        public ?string $source = null,
+        public string $selectionMode = 'auto',
+        public array $confidenceSummary = [],
+        public ?string $ambiguityWarning = null
     ) {
     }
 
@@ -24,25 +28,19 @@ class DriverCapabilities
         return (bool) ($this->features[$feature] ?? false);
     }
 
-    public function statusMessage(string $feature): string
+    public function modeLabel(): string
     {
-        if ($this->supports($feature)) {
-            return 'Didukung';
-        }
-
-        return 'Tidak didukung perangkat ini';
+        return $this->badgeLabel();
     }
 
-    public function modeLabel(): string
+    public function badgeLabel(): string
     {
         if ($this->isMock) {
             return 'Simulasi (Mock)';
         }
-
         if ($this->limited) {
-            return 'Terbatas (Generic IF-MIB)';
+            return 'Terbatas';
         }
-
         if ($this->experimental || !$this->verified) {
             return 'Eksperimental';
         }
@@ -53,15 +51,18 @@ class DriverCapabilities
     public function toArray(): array
     {
         return [
+            'features' => $this->features,
             'profile_id' => $this->profileId,
             'profile_name' => $this->profileName,
             'verified' => $this->verified,
             'limited' => $this->limited,
             'experimental' => $this->experimental,
             'is_mock' => $this->isMock,
-            'mode_label' => $this->modeLabel(),
             'source' => $this->source,
-            'features' => $this->features,
+            'selection_mode' => $this->selectionMode,
+            'confidence_summary' => $this->confidenceSummary,
+            'ambiguity_warning' => $this->ambiguityWarning,
+            'badge' => $this->badgeLabel(),
         ];
     }
 }

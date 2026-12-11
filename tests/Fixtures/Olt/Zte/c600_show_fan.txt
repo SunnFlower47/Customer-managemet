@@ -1,0 +1,6 @@
+# third-party-sample | Source: KusumaVisionNMS (fe3425594f5492ede41f8cf644e843459320c732) tests/Unit/FanStatusParserTest.php:70-81 | License: MIT | Test-only fixture
+[shelf 1 LCC]:
+Fan speed mini level: 1
+Fan speed mode: auto
+Index      Status      Speed
+  0    work normally   44%

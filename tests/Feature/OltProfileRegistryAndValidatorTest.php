@@ -108,6 +108,7 @@ class OltProfileRegistryAndValidatorTest extends TestCase
         config([
             'olt.mock_mode' => false,
             'olt.legacy_drivers_enabled' => false,
+            'olt.profiles_path' => sys_get_temp_dir() . '/empty_olt_profiles_' . uniqid(),
         ]);
 
         $zteOlt = new Olt([

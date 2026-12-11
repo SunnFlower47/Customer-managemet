@@ -58,6 +58,20 @@
         <input type="text" name="model" value="{{ old('model', $currentOlt?->model) }}" class="{{ $inputClass }}">
     </div>
     <div>
+        <label class="{{ $labelClass }}">Profil OLT</label>
+        <select name="profile_id" class="{{ $inputClass }}">
+            <option value="">Auto-detect (Otomatis)</option>
+            @foreach(($availableProfiles ?? []) as $profId => $prof)
+            <option value="{{ $profId }}" {{ old('profile_id', $currentOlt?->profile_id) === $profId ? 'selected' : '' }}>
+                {{ $prof->name }} ({{ $prof->verified ? 'Terverifikasi' : 'Eksperimental' }})
+            </option>
+            @endforeach
+        </select>
+        <p class="mt-1 text-xs text-gray-500">
+            Jika dipilih manual, pilihan profil tidak akan pernah ditimpa oleh auto-detect. Kosongkan untuk auto-detect.
+        </p>
+    </div>
+    <div>
         <label class="{{ $labelClass }}">Tipe Koneksi</label>
         <select name="connection_type" x-model="connectionType" class="{{ $inputClass }}" required>
             @foreach(['snmp','telnet','ssh','api'] as $type)

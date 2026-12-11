@@ -106,12 +106,28 @@ class OltRealtimeMonitoringService
 
     /**
      * Batch poll all ONUs on the OLT in a single pass rather than polling per ONU.
+     * Supports separate RX poll interval and preserves previous rx_power when RX walk fails.
      */
     protected function monitorOnusBatch(Olt $olt, OltDriverInterface $driver): void
     {
-        $batchResult = $driver->pollAllOnus();
+        $rxInterval = max(0, (int) config('olt.monitoring.rx_polling_interval', 300));
+        $rxCacheKey = "olt_last_rx_poll_{$olt->id}";
+        $lastRxTs = Cache::get($rxCacheKey);
+        $shouldPollRx = $rxInterval === 0 || $lastRxTs === null || (now()->timestamp - (int) $lastRxTs) >= $rxInterval;
+
+        if ($driver instanceof \App\Drivers\ProfileDrivenSnmpDriver) {
+            $batchResult = $driver->pollAllOnus($shouldPollRx);
+        } else {
+            $batchResult = $driver->pollAllOnus();
+        }
+
         if (!$batchResult->success || !is_array($batchResult->data)) {
             return;
+        }
+
+        $rxPollFailed = (bool) ($batchResult->meta['rx_poll_failed'] ?? false);
+        if ($shouldPollRx && !$rxPollFailed) {
+            Cache::put($rxCacheKey, now()->timestamp, max(3600, $rxInterval * 2));
         }
 
         $polledBySerial = [];
@@ -133,9 +149,14 @@ class OltRealtimeMonitoringService
             $oldRxPower = $onu->rx_power;
             $newStatus = (string) ($details['status'] ?? $oldStatus);
 
+            // Preserve existing rx_power when RX was not polled this cycle or RX walk failed
+            $newRxPower = (!$shouldPollRx || $rxPollFailed)
+                ? $onu->rx_power
+                : ($details['rx_power'] ?? $onu->rx_power);
+
             $onu->fill([
                 'status' => $newStatus,
-                'rx_power' => $details['rx_power'] ?? $onu->rx_power,
+                'rx_power' => $newRxPower,
                 'tx_power' => $details['tx_power'] ?? $onu->tx_power,
                 'last_online_at' => $newStatus === 'online' ? now() : $onu->last_online_at,
                 'last_synced_at' => now(),

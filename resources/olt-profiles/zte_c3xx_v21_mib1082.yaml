@@ -1,0 +1,255 @@
+id: zte_c3xx_v21_mib1082
+name: "ZTE C300/C320 V2.1.0 (MIB .1082 - Eksperimental)"
+vendor: ZTE
+family: zte-c3xx-v21-mib1082
+models:
+  - C300
+  - C320
+  - ZXA10-C300
+  - ZXA10-C320
+firmware_range: "V2.1.0+ (subtree .3902.1082 + .1012.3.50)"
+source: "docs/olt/zte-research.md (go-snmp-olt-zte-c320@647d102, KusumaVisionNMS@fe34255, mibs.observium.org)"
+verified: false
+is_fake: false
+priority: 20
+
+match:
+  sys_object_id_prefix: "1.3.6.1.4.1.3902.1082.1001.3"
+  sys_descr_regex: "/(ZXA10|C300|C320).*V2\\.1/i"
+  probe_oid: "1.3.6.1.4.1.3902.1082.500.10.2.3.8.1.4"
+  probe_enum_section: "onu"
+
+protocols:
+  system_info: snmp
+  pon_ports: snmp
+  onu_list: snmp
+  onu_details: snmp
+  bandwidth_usage: snmp
+  alarms: null
+  hardware_monitoring: snmp
+  discover_unconfigured: telnet
+  provision_onu: null
+  reboot_onu: null
+  unregister_onu: null
+  apply_service_config: null
+
+port_format:
+  default_frame: 1
+  pon: "gpon-olt_{frame}/{slot}/{port}"
+  onu: "gpon-onu_{frame}/{slot}/{port}:{onu_id}"
+  source: "KusumaVisionNMS@fe34255:app/Support/SmartOltSupport.php:207-219"
+  confidence: high
+
+index_decoder:
+  scheme: zte_1082
+  base: 285278208
+  slot_shift: 8
+  slot_mask: 255
+  port_shift: 0
+  port_mask: 255
+  port_mapping: direct_decode
+  source: "go-snmp@647d102:config/oid_generator.go:15-24,46-52,94; KusumaVisionNMS@fe34255:cmd/kv-snmp-poller/main.go:425-428,804-808"
+  confidence: high
+
+rx_scale:
+  strategy: linear_0_002_minus_30
+  unit: dBm
+  valid_min: -40.0
+  valid_max: 10.0
+  sentinels:
+    - 65535
+    - -32768
+  min_sentinel: -80000
+  max_sentinel: 2147480000
+  source: "go-snmp@647d102:internal/utils/extractor.go:88-105; KusumaVisionNMS@fe34255:app/Services/Snmp/OltSnmpClient.php:80-86"
+  confidence: high
+
+snmp:
+  oids:
+    onu_type:
+      oid: "1.3.6.1.4.1.3902.1012.3.50.11.2.1.17"
+      type: string
+      index_format: "{ifIndex}.{onu_id}"
+      index_decoder_override: zte_1012
+      optional: true
+      source: "go-snmp@647d102:config/oid_generator.go:27,31 (bertentangan dengan .1012.3.28.1.1.1)"
+      confidence: low
+    onu_name:
+      oid: "1.3.6.1.4.1.3902.1082.500.10.2.3.3.1.2"
+      type: string
+      index_format: "{ifIndex}.{onu_id}"
+      optional: true
+      source: "go-snmp@647d102:config/oid_generator.go:30; KusumaVisionNMS@fe34255:cmd/kv-snmp-poller/main.go:46"
+      confidence: high
+    onu_description:
+      oid: "1.3.6.1.4.1.3902.1082.500.10.2.3.3.1.3"
+      type: string
+      index_format: "{ifIndex}.{onu_id}"
+      optional: true
+      source: "go-snmp@647d102:config/oid_generator.go:37; KusumaVisionNMS@fe34255:cmd/kv-snmp-poller/main.go:47"
+      confidence: high
+    onu_serial:
+      oid: "1.3.6.1.4.1.3902.1082.500.10.2.3.3.1.18"
+      type: string
+      strip_prefix: "1,"
+      index_format: "{ifIndex}.{onu_id}"
+      optional: false
+      source: "go-snmp@647d102:config/oid_generator.go:32; internal/utils/extractor.go:65-84 (bertentangan dengan .1082.500.20.2.1.2.1.3 C600)"
+      confidence: low
+    onu_admin_state:
+      oid: "1.3.6.1.4.1.3902.1082.500.10.2.3.8.1.1"
+      type: integer
+      index_format: "{ifIndex}.{onu_id}"
+      optional: true
+      enum:
+        "1": enable
+        "2": disable
+      source: "KusumaVisionNMS@fe34255:cmd/kv-snmp-poller/main.go:48; mibs.observium.org (ZTE-AN-GPON-SERVICE-MIB)"
+      confidence: medium
+    onu_status:
+      oid: "1.3.6.1.4.1.3902.1082.500.10.2.3.8.1.4"
+      type: integer
+      index_format: "{ifIndex}.{onu_id}"
+      optional: false
+      source: "go-snmp@647d102:config/oid_generator.go:35; KusumaVisionNMS@fe34255:cmd/kv-snmp-poller/main.go:49,919-935 (1-based)"
+      confidence: high
+    onu_last_down_cause:
+      oid: "1.3.6.1.4.1.3902.1082.500.10.2.3.8.1.7"
+      type: integer
+      index_format: "{ifIndex}.{onu_id}"
+      optional: true
+      enum:
+        "1": Unknown
+        "2": LOS
+        "3": LOSi
+        "4": LOFi
+        "5": SFi
+        "6": LOAi
+        "7": LOAMi
+        "8": AuthFail
+        "9": PowerOff
+        "10": DeactiveSucc
+        "11": DeactiveFail
+        "12": Reboot
+        "13": Shutdown
+      source: "go-snmp@647d102:config/oid_generator.go:40; internal/utils/extractor.go:138-175 (bertentangan dengan .1012 enum)"
+      confidence: low
+    onu_rx_power:
+      oid: "1.3.6.1.4.1.3902.1082.500.20.2.2.2.1.10"
+      type: integer
+      index_format: "{ifIndex}.{onu_id}.{onu_port}"
+      optional: true
+      scale_strategy: linear_0_002_minus_30
+      unit: dBm
+      source: "go-snmp@647d102:config/oid_generator.go:33; KusumaVisionNMS@fe34255:app/Services/Snmp/OltSnmpClient.php:80-86"
+      confidence: high
+    onu_tx_power:
+      oid: "1.3.6.1.4.1.3902.1012.3.50.12.1.1.14"
+      type: integer
+      index_format: "{ifIndex}.{onu_id}.{onu_port}"
+      index_decoder_override: zte_1012
+      optional: true
+      scale_strategy: linear_0_002_minus_30
+      unit: dBm
+      source: "go-snmp@647d102:config/oid_generator.go:34; internal/utils/extractor.go:88-105"
+      confidence: low
+    onu_distance:
+      oid: "1.3.6.1.4.1.3902.1082.500.10.2.3.10.1.2"
+      type: integer
+      index_format: "{ifIndex}.{onu_id}"
+      optional: true
+      unit: m
+      source: "go-snmp@647d102:config/oid_generator.go:41; internal/utils/extractor.go:178-186"
+      confidence: low
+    hardware_temperature:
+      oid: "1.3.6.1.4.1.3902.1015.2.1.3.2.0"
+      type: integer
+      scalar: true
+      optional: true
+      unit: C
+      source: "KusumaVisionNMS@fe34255:app/Services/Snmp/OltSnmpClient.php:46-50; mibs.observium.org (ZTE-AN-EQUIP-MIB)"
+      confidence: medium
+    hardware_fan_rpm:
+      oid: "1.3.6.1.4.1.3902.1015.2.1.3.10.10.10.1.7"
+      type: integer
+      index_format: "{fan_idx}"
+      optional: true
+      unit: RPM
+      source: "KusumaVisionNMS@fe34255:app/Services/Olt/OltFanStatusService.php:22-29,207-260; mibs.observium.org (ZTE-AN-EQUIP-MIB)"
+      confidence: medium
+    hardware_card_cpu:
+      oid: "1.3.6.1.4.1.3902.1015.2.1.1.3.1.9"
+      type: integer
+      index_format: "{rack}.{shelf}.{slot}"
+      optional: true
+      unit: "%"
+      source: "KusumaVisionNMS@fe34255:app/Services/Snmp/OltSnmpClient.php:46-50; mibs.observium.org (ZTE-AN-EQUIP-MIB)"
+      confidence: medium
+    hardware_card_mem:
+      oid: "1.3.6.1.4.1.3902.1015.2.1.1.3.1.11"
+      type: integer
+      index_format: "{rack}.{shelf}.{slot}"
+      optional: true
+      unit: "%"
+      source: "KusumaVisionNMS@fe34255:app/Services/Snmp/OltSnmpClient.php:46-50; mibs.observium.org (ZTE-AN-EQUIP-MIB)"
+      confidence: medium
+
+cli:
+  prompt_regex: '/[A-Za-z0-9_.\-]+[#>]\s*$/'
+  pagination_command: "terminal length 0"
+  commands:
+    show_unconfigured:
+      command: "show gpon onu uncfg"
+      source: "KusumaVisionNMS@fe34255:app/Services/ZteUncfgOnuService.php:8-54"
+      confidence: medium
+      parser:
+        mode: multiline
+        regex: '/^(?<interface>gpon-onu_(?<location>\d+\/\d+\/\d+:\d+))\s+(?<serial_number>[A-Za-z0-9]{8,16})\s+(?<state>\S+)/'
+    show_pon_power_onu_rx:
+      command: "show pon power onu-rx {olt_iface}"
+      source: "KusumaVisionNMS@fe34255:app/Services/ZteOnuRxPowerService.php:17-55"
+      confidence: medium
+      parser:
+        mode: multiline
+        regex: '/^(?<interface>gpon-onu_(?<location>\d+\/\d+\/\d+:\d+))\s+(?<rx_power>-?\d+(?:\.\d+)?)\(dbm\)/i'
+    show_pon_power_attenuation:
+      command: "show pon power attenuation {onu_iface}"
+      source: "KusumaVisionNMS@fe34255:app/Services/ZteOnuDetailService.php:28,163-182"
+      confidence: medium
+      parser:
+        mode: multiline
+        regex: '/^\s*(?<direction>up|down)\s+(?:Rx\s*:\s*(?<olt_rx>-?\d+(?:\.\d+)?)\(dbm\)\s+Tx\s*:\s*(?<onu_tx>-?\d+(?:\.\d+)?)\(dbm\)|Tx\s*:\s*(?<olt_tx>-?\d+(?:\.\d+)?)\(dbm\)\s+Rx\s*:\s*(?<onu_rx>-?\d+(?:\.\d+)?)\(dbm\))\s+(?<attenuation>\d+(?:\.\d+)?)\(dB\)/i'
+    show_onu_detail_info:
+      command: "show gpon onu detail-info {onu_iface}"
+      source: "KusumaVisionNMS@fe34255:app/Services/ZteOnuDetailService.php:23-29,93-220"
+      confidence: medium
+      parser:
+        mode: multiline
+        regex: '/^\s*(?<key>ONU interface|Name|Description|Type|Admin state|Phase state|Serial number|SN|ONU Distance|Last down cause)\s*:\s*(?<value>.+?)\s*$/i'
+    show_card:
+      command: "show card"
+      source: "KusumaVisionNMS@fe34255:app/Services/ZteCardUplinkService.php:62-80"
+      confidence: low
+      parser:
+        mode: multiline
+        regex: '/^\s*(?<rack>\d+)\s+(?<shelf>\d+)\s+(?<slot>\d+)\s+(?<cfg_type>\S+)\s+(?<real_type>\S+)\s+(?<ports>\d+)\s+(?<status>\S+)/'
+
+status_map:
+  onu:
+    "1": syncing
+    "2": los
+    "3": syncing
+    "4": online
+    "5": dying_gasp
+    "6": auth_failed
+    "7": offline
+  pon_port:
+    "1": up
+    "2": down
+    "3": down
+    "4": unknown
+    "5": down
+    "6": down
+    "7": down
+  source: "go-snmp@647d102:internal/utils/extractor.go:116-133; KusumaVisionNMS@fe34255:cmd/kv-snmp-poller/main.go:919-935 (1-based)"
+  confidence: high

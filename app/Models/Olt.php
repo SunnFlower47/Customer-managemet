@@ -20,6 +20,7 @@ class Olt extends Model
         'snmp_version',
         'vendor',
         'model',
+        'profile_id',
         'firmware_version',
         'connection_type',
         'api_endpoint',

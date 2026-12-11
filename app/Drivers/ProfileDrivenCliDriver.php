@@ -23,7 +23,9 @@ class ProfileDrivenCliDriver extends AbstractModernOltDriver
         Olt $olt,
         OltProfile $profile,
         protected ?TelnetClientInterface $telnet = null,
-        protected ?SshClientInterface $ssh = null
+        protected ?SshClientInterface $ssh = null,
+        protected string $selectionMode = 'auto',
+        protected ?string $ambiguityWarning = null
     ) {
         parent::__construct($olt, $profile);
         $this->telnet ??= app(TelnetClientInterface::class);
@@ -42,10 +44,10 @@ class ProfileDrivenCliDriver extends AbstractModernOltDriver
                 'system_info' => !empty($commands['show_version']),
                 'pon_ports' => !empty($commands['show_pon_ports']),
                 'onu_list' => !empty($commands['show_onu_list']),
-                'onu_details' => !empty($commands['show_onu_list']),
+                'onu_details' => !empty($commands['show_onu_list']) || !empty($commands['show_onu_detail_info']),
                 'bandwidth_usage' => false,
                 'alarms' => !empty($commands['show_alarms']),
-                'hardware_monitoring' => false,
+                'hardware_monitoring' => !empty($commands['show_fan']) || !empty($commands['show_processor']) || !empty($commands['show_card']),
                 'discover_unconfigured' => !empty($commands['show_unconfigured']),
                 'provision_onu' => $writeEnabled && $p->verified && $p->protocolFor('provision_onu') !== null,
                 'reboot_onu' => $writeEnabled && $p->verified && $p->protocolFor('reboot_onu') !== null,
@@ -58,7 +60,10 @@ class ProfileDrivenCliDriver extends AbstractModernOltDriver
             limited: false,
             experimental: !$p->verified,
             isMock: $p->isFake,
-            source: $p->source
+            source: $p->source,
+            selectionMode: $this->selectionMode,
+            confidenceSummary: $p->confidenceSummary(),
+            ambiguityWarning: $this->ambiguityWarning
         );
     }
 
@@ -222,6 +227,77 @@ class ProfileDrivenCliDriver extends AbstractModernOltDriver
         return $this->unsupportedResult('onu_config');
     }
 
+    /**
+     * Execute a read-only CLI command declared in the profile and return parsed rows + unparsed_lines.
+     *
+     * @param array<string, string> $params
+     */
+    public function runProfileCommand(string $commandKey, array $params = []): DriverResult
+    {
+        $cmdDef = $this->profile->cli['commands'][$commandKey] ?? null;
+        if (!$cmdDef || empty($cmdDef['command'])) {
+            return $this->unsupportedResult($commandKey);
+        }
+
+        $command = (string) $cmdDef['command'];
+        foreach ($params as $key => $value) {
+            if (!preg_match('/^[A-Za-z0-9_\/:\.\-]+$/', $value)) {
+                return DriverResult::failure("Parameter CLI '{$key}' mengandung karakter tidak valid.");
+            }
+            $command = str_replace('{' . $key . '}', $value, $command);
+        }
+
+        $raw = $this->runCliCommand($command);
+        $parsed = ProfileDataMapper::parseCliWithUnparsed($raw, (array) ($cmdDef['parser'] ?? []));
+
+        return DriverResult::ok([
+            'command' => $command,
+            'rows' => $parsed['rows'],
+            'unparsed_lines' => $parsed['unparsed_lines'],
+            'raw' => $raw,
+        ]);
+    }
+
+    public function getFanSpeed(): DriverResult
+    {
+        $res = $this->runProfileCommand('show_fan');
+        if (!$res->success) {
+            return $res;
+        }
+
+        return DriverResult::ok([
+            'fans' => $res->data['rows'],
+            'unparsed_lines' => $res->data['unparsed_lines'],
+            'unit' => '%',
+        ]);
+    }
+
+    public function getHardwareHealth(): DriverResult
+    {
+        $health = ['fans' => [], 'processors' => [], 'unparsed_lines' => [], 'verified' => $this->profile->verified];
+        $hasAny = false;
+
+        $fanRes = $this->runProfileCommand('show_fan');
+        if ($fanRes->success) {
+            $hasAny = true;
+            $health['fans'] = $fanRes->data['rows'];
+            $health['unparsed_lines']['show_fan'] = $fanRes->data['unparsed_lines'];
+        }
+
+        $procRes = $this->runProfileCommand('show_processor');
+        if ($procRes->success) {
+            $hasAny = true;
+            $health['processors'] = $procRes->data['rows'];
+            $health['unparsed_lines']['show_processor'] = $procRes->data['unparsed_lines'];
+        }
+
+        if (!$hasAny) {
+            return $this->unsupportedResult('hardware_monitoring');
+        }
+
+        return DriverResult::ok($health, 'Pembacaan hardware CLI selesai');
+    }
+
     public function discoverUnconfiguredOnus(): DriverResult
     {
         $cmdDef = $this->profile->cli['commands']['show_unconfigured'] ?? null;
@@ -251,11 +327,6 @@ class ProfileDrivenCliDriver extends AbstractModernOltDriver
     public function getOltTemperature(): DriverResult
     {
         return $this->unsupportedResult('temperature');
-    }
-
-    public function getFanSpeed(): DriverResult
-    {
-        return $this->unsupportedResult('fan_speed');
     }
 
     public function getPowerSupplyStatus(): DriverResult

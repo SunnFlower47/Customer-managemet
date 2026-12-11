@@ -47,6 +47,24 @@ class TelegramService
     }
 
     /**
+     * Register bot command menu via Telegram Bot API setMyCommands.
+     *
+     * @param list<array{command: string, description: string}> $commands
+     */
+    public function setMyCommands(array $commands, ?array $scope = null): array
+    {
+        $payload = [
+            'commands' => array_values($commands),
+        ];
+
+        if ($scope !== null) {
+            $payload['scope'] = $scope;
+        }
+
+        return $this->request('setMyCommands', $payload);
+    }
+
+    /**
      * Send a message to a Telegram chat, splitting payloads larger than 4096 characters.
      */
     public function sendMessage(string|int $chatId, string $text, array $options = []): array

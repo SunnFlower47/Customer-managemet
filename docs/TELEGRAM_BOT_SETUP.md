@@ -105,7 +105,27 @@ sudo supervisorctl start all
 
 ## 5. Cara Menautkan Akun Admin ke Bot
 
-1. Login ke Web Admin, buka menu `/telegram/link` (atau tab Profil di Settings).
+1. Login ke Web Admin, buka menu `/telegram/link` (atau tab Telegram di Settings).
 2. Klik **Buat Kode Link** (berlaku 10 menit, 1x pakai).
 3. Kirim `/link KODE` ke bot Telegram melalui **private chat** (perintah `/link` di grup ditolak).
 4. Setelah tertaut, cek dengan `/status`. Aksi `/isolir` dan `/unisolir` memerlukan permission Spatie `isolir-pelanggan` serta konfirmasi tombol inline dalam 60 detik.
+
+---
+
+## 6. Daftarkan Menu Perintah & Diagnostik
+
+- **Daftarkan menu perintah `/` di Telegram (`setMyCommands`):**
+  ```bash
+  php artisan telegram:set-commands
+  ```
+- **Diagnostik koneksi, webhook, mode, & antrean lokal:**
+  ```bash
+  php artisan telegram:doctor
+  php artisan telegram:doctor --fix-webhook
+  ```
+- **Uji jalur alert lokal (simulasi aman tanpa menyentuh perangkat/DB):**
+  ```bash
+  php artisan telegram:test-alert basic
+  php artisan telegram:test-alert onu-mass
+  php artisan telegram:test-alert dedupe
+  ```

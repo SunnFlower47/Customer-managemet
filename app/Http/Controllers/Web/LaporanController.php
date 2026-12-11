@@ -135,15 +135,7 @@ class LaporanController extends BaseController
         $maxChartValue = 0;
 
         for ($i = 1; $i <= 12; $i++) {
-            $monthQuery = Pembayaran::query();
-
-            // Apply user filter if penagih
-            if ($user->role === 'penagih') {
-                $penagih = \App\Models\Penagih::where('user_id', $user->id)->first();
-                if ($penagih) {
-                    $monthQuery->where('penagih_id', $penagih->id);
-                }
-            }
+            $monthQuery = $this->scopeQueryToAuthenticatedPenagih(Pembayaran::query());
 
             $monthQuery->where('bulan_tagihan', $i);
 
@@ -154,9 +146,9 @@ class LaporanController extends BaseController
 
             $monthTagihanTotal = $monthQuery->where('status', 'lunas')->sum('jumlah');
 
-            // Non-billing income for the month (if table exists)
+            // Non-billing income for the month (if table exists and not scoped to penagih)
             $monthLainTotal = 0;
-            if ($hasPendapatanTable) {
+            if ($hasPendapatanTable && !$isPenagih) {
                 $monthLainQuery = Pendapatan::query()->whereMonth('tanggal_pendapatan', $i)->where('status', 'terkonfirmasi');
                 if ($tahun) {
                     $monthLainQuery->whereYear('tanggal_pendapatan', $tahun);

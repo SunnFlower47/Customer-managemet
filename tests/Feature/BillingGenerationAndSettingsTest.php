@@ -244,7 +244,7 @@ class BillingGenerationAndSettingsTest extends TestCase
             ->assertSee('Pengaturan Generate Tagihan Bulanan')
             ->assertSee('Tagih Pelanggan Baru di Bulan Pemasangan');
 
-        // Admin updates settings including generate_time
+        // Admin updates settings including generate_time and auto_isolir
         $this->actingAs($admin)
             ->put(route('settings.billing.update'), [
                 'auto_generate_enabled' => '1',
@@ -254,6 +254,11 @@ class BillingGenerationAndSettingsTest extends TestCase
                 'bill_new_customer_immediately' => '1',
                 'new_customer_cutoff_day' => 18,
                 'include_bayar_double' => '0',
+                'auto_isolir_enabled' => '1',
+                'auto_isolir_dry_run' => '0',
+                'auto_isolir_time' => '10:15',
+                'auto_isolir_grace_days' => 5,
+                'auto_isolir_max_per_run' => 35,
             ])
             ->assertRedirect(route('settings.index', ['tab' => 'billing']));
 
@@ -266,7 +271,13 @@ class BillingGenerationAndSettingsTest extends TestCase
         $this->assertTrue($saved->bill_new_customer_immediately);
         $this->assertSame(18, $saved->new_customer_cutoff_day);
         $this->assertFalse($saved->include_bayar_double);
+        $this->assertTrue($saved->auto_isolir_enabled);
+        $this->assertFalse($saved->auto_isolir_dry_run);
+        $this->assertSame('10:15', $saved->auto_isolir_time);
+        $this->assertSame(5, $saved->auto_isolir_grace_days);
+        $this->assertSame(35, $saved->auto_isolir_max_per_run);
         $this->assertSame('06:30', app(BillingSettingService::class)->getEffective()['generate_time']);
+        $this->assertSame('10:15', app(BillingSettingService::class)->getEffective()['auto_isolir_time']);
     }
 
     public function test_console_schedule_has_single_non_overlapping_bill_generation_job(): void

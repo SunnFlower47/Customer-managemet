@@ -6,6 +6,7 @@ use App\Events\AutoIsolirLimitExceeded;
 use App\Models\AuditTrail;
 use App\Models\Pelanggan;
 use App\Models\Pembayaran;
+use App\Services\BillingSettingService;
 use App\Services\IsolirService;
 use App\Support\BillingDueDateHelper;
 use Illuminate\Console\Command;
@@ -20,12 +21,13 @@ class AutoIsolirCommand extends Command
 
     protected $description = 'Isolir otomatis pelanggan dengan tagihan belum_bayar melewati jatuh tempo + grace period';
 
-    public function handle(IsolirService $isolirService): int
+    public function handle(IsolirService $isolirService, BillingSettingService $billingSettings): int
     {
-        $autoEnabled = (bool) config('mikrotik.isolir.auto_enabled', false);
-        $configDryRun = (bool) config('mikrotik.isolir.dry_run', true);
-        $graceDays = (int) config('mikrotik.isolir.grace_days', 3);
-        $maxPerRun = max(1, (int) config('mikrotik.isolir.max_per_run', 20));
+        $effective = $billingSettings->getEffective();
+        $autoEnabled = (bool) $effective['auto_isolir_enabled'];
+        $configDryRun = (bool) $effective['auto_isolir_dry_run'];
+        $graceDays = (int) $effective['auto_isolir_grace_days'];
+        $maxPerRun = max(1, (int) $effective['auto_isolir_max_per_run']);
 
         $isDryRun = $this->option('dry-run')
             || (!$this->option('execute') && $configDryRun)

@@ -13,10 +13,14 @@ Artisan::command('inspire', function () {
 // - mode "monthly_first": generates all eligible bills on/after monthly_generate_day (idempotent catch-up)
 // - mode "per_payment_date": generates bills as each customer reaches their payment day (Feb/30-day safe)
 $billingGenerateTime = '08:00';
+$autoIsolirTime = '09:30';
 try {
-    $billingGenerateTime = (string) (app(\App\Services\BillingSettingService::class)->getEffective()['generate_time'] ?? '08:00');
+    $billingEffective = app(\App\Services\BillingSettingService::class)->getEffective();
+    $billingGenerateTime = (string) ($billingEffective['generate_time'] ?? '08:00');
+    $autoIsolirTime = (string) ($billingEffective['auto_isolir_time'] ?? '09:30');
 } catch (\Throwable) {
     $billingGenerateTime = (string) config('billing.generate_time', '08:00');
+    $autoIsolirTime = (string) config('mikrotik.isolir.auto_time', '09:30');
 }
 
 Schedule::command('bills:generate-smart')
@@ -54,11 +58,11 @@ Schedule::command('mikrotik:sync')
     ->withoutOverlapping()
     ->description('Synchronize MikroTik PPPoE users with local database');
 
-// Billing Auto-Isolir (disabled & dry-run by default via ISOLIR_AUTO_ENABLED=false / ISOLIR_DRY_RUN=true)
+// Billing Auto-Isolir controlled by Pengaturan Tagihan (disabled & dry-run by default)
 Schedule::command('billing:auto-isolir')
-    ->dailyAt('09:30')
+    ->dailyAt($autoIsolirTime)
     ->withoutOverlapping()
-    ->description('Auto-isolir overdue customers when ISOLIR_AUTO_ENABLED=true');
+    ->description("Auto-isolir overdue customers according to Billing Settings ({$autoIsolirTime} WIB)");
 
 // MikroTik router health check every minute
 Schedule::command('mikrotik:health')

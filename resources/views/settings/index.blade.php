@@ -1108,6 +1108,93 @@
                         </label>
                     </div>
 
+                    <div class="rounded-2xl border border-rose-200 bg-rose-50/40 p-4 sm:p-5 space-y-4">
+                        <div class="flex items-start justify-between gap-3">
+                            <div>
+                                <p class="text-xs uppercase tracking-wide text-rose-600 font-semibold">Otomasi Isolir</p>
+                                <h3 class="text-sm font-semibold text-gray-900">Auto-Isolir Pelanggan Menunggak (MikroTik)</h3>
+                                <p class="text-xs text-gray-500 mt-0.5">Mengisolir PPPoE pelanggan secara otomatis jika tagihan <code>belum_bayar</code> melewati tanggal jatuh tempo + masa tenggang.</p>
+                            </div>
+                        </div>
+
+                        <label class="flex items-start gap-3 cursor-pointer">
+                            <input type="checkbox"
+                                   id="billing_auto_isolir_enabled"
+                                   name="auto_isolir_enabled"
+                                   value="1"
+                                   class="mt-1 rounded border-gray-300 text-rose-600 focus:ring-rose-500"
+                                   @checked($billingSettings['auto_isolir_enabled'] ?? false)>
+                            <div>
+                                <span class="block text-sm font-semibold text-gray-900">Aktifkan Auto-Isolir Otomatis (Cronjob)</span>
+                                <span class="block text-xs text-gray-500 mt-0.5">Jika nonaktif (default aman), job auto-isolir tidak akan memutus koneksi pelanggan mana pun.</span>
+                            </div>
+                        </label>
+
+                        <div id="billing-isolir-disabled-notice"
+                             class="{{ ($billingSettings['auto_isolir_enabled'] ?? false) ? 'hidden' : '' }} rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-600">
+                            <i class="fas fa-shield-alt mr-1.5 text-slate-400"></i>
+                            Auto-isolir sedang <strong>nonaktif</strong>. Isolir hanya dilakukan secara manual dari menu Pelanggan atau Bot Telegram.
+                        </div>
+
+                        <div id="billing-isolir-options"
+                             class="{{ ($billingSettings['auto_isolir_enabled'] ?? false) ? '' : 'hidden' }} space-y-4 pt-1">
+                            <label class="flex items-start gap-3 cursor-pointer rounded-xl border border-amber-200 bg-amber-50/70 p-3.5">
+                                <input type="checkbox"
+                                       id="billing_auto_isolir_dry_run"
+                                       name="auto_isolir_dry_run"
+                                       value="1"
+                                       class="mt-1 rounded border-gray-300 text-amber-600 focus:ring-amber-500"
+                                       @checked($billingSettings['auto_isolir_dry_run'] ?? true)>
+                                <div>
+                                    <span class="block text-sm font-semibold text-amber-900">Mode Simulasi / Dry-Run (Disarankan saat uji coba)</span>
+                                    <span class="block text-xs text-amber-800 mt-0.5">Saat dicentang, sistem hanya mencatat daftar kandidat isolir tanpa mengeksekusi ke router MikroTik. Hapus centang jika siap isolir nyata.</span>
+                                </div>
+                            </label>
+
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                <div>
+                                    <label for="billing_auto_isolir_time" class="block text-sm font-semibold text-gray-700 mb-2">
+                                        Jam Eksekusi Auto-Isolir (WIB)
+                                    </label>
+                                    <input type="time"
+                                           id="billing_auto_isolir_time"
+                                           name="auto_isolir_time"
+                                           value="{{ old('auto_isolir_time', $billingSettings['auto_isolir_time'] ?? '09:30') }}"
+                                           class="w-full px-4 py-3 border border-gray-200 rounded-xl bg-white text-sm font-medium focus:ring-2 focus:ring-rose-500 focus:border-rose-500">
+                                    <p class="text-xs text-gray-500 mt-1.5">Default 09:30 WIB (setelah jam generate tagihan).</p>
+                                </div>
+
+                                <div>
+                                    <label for="billing_auto_isolir_grace_days" class="block text-sm font-semibold text-gray-700 mb-2">
+                                        Masa Tenggang / Grace Period (Hari)
+                                    </label>
+                                    <input type="number"
+                                           id="billing_auto_isolir_grace_days"
+                                           name="auto_isolir_grace_days"
+                                           min="0"
+                                           max="30"
+                                           value="{{ old('auto_isolir_grace_days', $billingSettings['auto_isolir_grace_days'] ?? 3) }}"
+                                           class="w-full px-4 py-3 border border-gray-200 rounded-xl bg-white text-sm font-medium focus:ring-2 focus:ring-rose-500 focus:border-rose-500">
+                                    <p class="text-xs text-gray-500 mt-1.5">Hari toleransi setelah tanggal jatuh tempo (0–30, default 3 hari).</p>
+                                </div>
+
+                                <div>
+                                    <label for="billing_auto_isolir_max_per_run" class="block text-sm font-semibold text-gray-700 mb-2">
+                                        Batas Maksimal per Eksekusi
+                                    </label>
+                                    <input type="number"
+                                           id="billing_auto_isolir_max_per_run"
+                                           name="auto_isolir_max_per_run"
+                                           min="1"
+                                           max="500"
+                                           value="{{ old('auto_isolir_max_per_run', $billingSettings['auto_isolir_max_per_run'] ?? 20) }}"
+                                           class="w-full px-4 py-3 border border-gray-200 rounded-xl bg-white text-sm font-medium focus:ring-2 focus:ring-rose-500 focus:border-rose-500">
+                                    <p class="text-xs text-gray-500 mt-1.5">Pengaman anti-mass-isolir: jika kandidat melebihi angka ini, eksekusi dibatalkan & kirim alert.</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
                     <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600 space-y-1.5">
                         <p class="font-semibold text-slate-800"><i class="fas fa-clock mr-1.5 text-slate-500"></i>Konfigurasi Cronjob Server (1 baris cukup untuk semua jadwal Laravel)</p>
                         <code class="block bg-slate-900 text-emerald-300 px-3 py-2 rounded-lg overflow-x-auto">* * * * * cd {{ base_path() }} &amp;&amp; php artisan schedule:run &gt;&gt; /dev/null 2&gt;&amp;1</code>
@@ -1398,6 +1485,9 @@ document.addEventListener('DOMContentLoaded', function () {
     const billingHintPerDate = document.getElementById('billing-mode-hint-per-date');
     const billingPrepaidToggle = document.getElementById('bill_new_customer_immediately');
     const billingCutoffGroup = document.getElementById('billing-cutoff-day-group');
+    const billingIsolirToggle = document.getElementById('billing_auto_isolir_enabled');
+    const billingIsolirDisabledNotice = document.getElementById('billing-isolir-disabled-notice');
+    const billingIsolirOptions = document.getElementById('billing-isolir-options');
 
     const syncBillingFormVisibility = () => {
         if (billingAutoToggle && billingDisabledNotice && billingScheduleOptions) {
@@ -1423,11 +1513,18 @@ document.addEventListener('DOMContentLoaded', function () {
         if (billingPrepaidToggle && billingCutoffGroup) {
             billingCutoffGroup.classList.toggle('hidden', !billingPrepaidToggle.checked);
         }
+
+        if (billingIsolirToggle && billingIsolirDisabledNotice && billingIsolirOptions) {
+            const isolirOn = billingIsolirToggle.checked;
+            billingIsolirDisabledNotice.classList.toggle('hidden', isolirOn);
+            billingIsolirOptions.classList.toggle('hidden', !isolirOn);
+        }
     };
 
     billingAutoToggle?.addEventListener('change', syncBillingFormVisibility);
     billingModeSelect?.addEventListener('change', syncBillingFormVisibility);
     billingPrepaidToggle?.addEventListener('change', syncBillingFormVisibility);
+    billingIsolirToggle?.addEventListener('change', syncBillingFormVisibility);
     syncBillingFormVisibility();
 });
 

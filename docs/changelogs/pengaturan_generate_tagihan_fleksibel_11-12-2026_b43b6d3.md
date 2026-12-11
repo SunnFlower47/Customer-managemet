@@ -30,6 +30,7 @@ Memperbaiki seluruh temuan audit sistem generate tagihan dan menambahkan tab **T
 ### File Baru
 - `database/migrations/2026_12_11_000006_create_billing_settings_table.php` — Migrasi idempoten tabel `billing_settings`.
 - `database/migrations/2026_12_11_000007_add_generate_time_to_billing_settings_table.php` — Migrasi idempoten penambahan kolom `generate_time` (`HH:MM`, default `08:00`) untuk mengatur jam eksekusi otomatis.
+- `database/migrations/2026_12_11_000008_add_auto_isolir_fields_to_billing_settings_table.php` — Migrasi idempoten penambahan pengaturan **Auto-Isolir** (`auto_isolir_enabled`, `auto_isolir_dry_run`, `auto_isolir_time`, `auto_isolir_grace_days`, `auto_isolir_max_per_run`) yang dibaca oleh `AutoIsolirCommand` dan `routes/console.php`.
 - `config/billing.php` — Default konfigurasi billing fallback pra-migrasi.
 - `app/Models/BillingSetting.php` — Model `BillingSetting` (`Auditable`, auto-invalidasi cache).
 - `app/Services/BillingSettingService.php` — Pembacaan & penyimpanan pengaturan billing dengan cache + schema guard.

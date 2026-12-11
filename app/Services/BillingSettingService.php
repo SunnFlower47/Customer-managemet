@@ -63,6 +63,23 @@ class BillingSettingService
             $cutoffDay = max(1, min(31, (int) $cutoffDay));
         }
 
+        $autoIsolirTime = $record && !empty($record->auto_isolir_time)
+            ? (string) $record->auto_isolir_time
+            : (string) config('mikrotik.isolir.auto_time', '09:30');
+        if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $autoIsolirTime)) {
+            $autoIsolirTime = '09:30';
+        }
+
+        $autoIsolirGraceDays = $record && $record->auto_isolir_grace_days !== null
+            ? (int) $record->auto_isolir_grace_days
+            : (int) config('mikrotik.isolir.grace_days', 3);
+        $autoIsolirGraceDays = max(0, min(30, $autoIsolirGraceDays));
+
+        $autoIsolirMaxPerRun = $record && $record->auto_isolir_max_per_run !== null
+            ? (int) $record->auto_isolir_max_per_run
+            : (int) config('mikrotik.isolir.max_per_run', 20);
+        $autoIsolirMaxPerRun = max(1, min(500, $autoIsolirMaxPerRun));
+
         return [
             'auto_generate_enabled' => $record
                 ? (bool) $record->auto_generate_enabled
@@ -77,6 +94,15 @@ class BillingSettingService
             'include_bayar_double' => $record
                 ? (bool) $record->include_bayar_double
                 : (bool) config('billing.include_bayar_double', true),
+            'auto_isolir_enabled' => $record && $record->auto_isolir_enabled !== null
+                ? (bool) $record->auto_isolir_enabled
+                : (bool) config('mikrotik.isolir.auto_enabled', false),
+            'auto_isolir_dry_run' => $record && $record->auto_isolir_dry_run !== null
+                ? (bool) $record->auto_isolir_dry_run
+                : (bool) config('mikrotik.isolir.dry_run', true),
+            'auto_isolir_time' => $autoIsolirTime,
+            'auto_isolir_grace_days' => $autoIsolirGraceDays,
+            'auto_isolir_max_per_run' => $autoIsolirMaxPerRun,
         ];
     }
 

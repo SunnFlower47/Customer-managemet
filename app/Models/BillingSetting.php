@@ -25,6 +25,11 @@ class BillingSetting extends Model
         'bill_new_customer_immediately',
         'new_customer_cutoff_day',
         'include_bayar_double',
+        'auto_isolir_enabled',
+        'auto_isolir_dry_run',
+        'auto_isolir_time',
+        'auto_isolir_grace_days',
+        'auto_isolir_max_per_run',
     ];
 
     protected function casts(): array
@@ -35,6 +40,10 @@ class BillingSetting extends Model
             'bill_new_customer_immediately' => 'boolean',
             'new_customer_cutoff_day' => 'integer',
             'include_bayar_double' => 'boolean',
+            'auto_isolir_enabled' => 'boolean',
+            'auto_isolir_dry_run' => 'boolean',
+            'auto_isolir_grace_days' => 'integer',
+            'auto_isolir_max_per_run' => 'integer',
         ];
     }
 }

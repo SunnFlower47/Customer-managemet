@@ -11,14 +11,25 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::table('pelanggans', function (Blueprint $table) {
-            $table->decimal('latitude', 10, 8)->nullable()->after('alamat');
-            $table->decimal('longitude', 11, 8)->nullable()->after('latitude');
-            $table->unsignedBigInteger('odp_id')->nullable()->after('longitude');
+        if (Schema::hasColumns('pelanggans', ['latitude', 'longitude', 'odp_id'])) {
+            return;
+        }
 
-            $table->foreign('odp_id')->references('id')->on('odps')->onDelete('set null');
-            $table->index(['latitude', 'longitude']);
-            $table->index('odp_id');
+        Schema::table('pelanggans', function (Blueprint $table) {
+            if (!Schema::hasColumn('pelanggans', 'latitude')) {
+                $table->decimal('latitude', 10, 8)->nullable()->after('alamat');
+            }
+            if (!Schema::hasColumn('pelanggans', 'longitude')) {
+                $table->decimal('longitude', 11, 8)->nullable()->after('latitude');
+            }
+            if (!Schema::hasColumn('pelanggans', 'odp_id')) {
+                $table->unsignedBigInteger('odp_id')->nullable()->after('longitude');
+                $table->foreign('odp_id')->references('id')->on('odps')->onDelete('set null');
+                $table->index('odp_id');
+            }
+            if (Schema::hasColumns('pelanggans', ['latitude', 'longitude'])) {
+                $table->index(['latitude', 'longitude']);
+            }
         });
     }
 

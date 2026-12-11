@@ -11,6 +11,10 @@ return new class extends Migration
      */
     public function up(): void
     {
+        if (Schema::hasTable('odps')) {
+            return;
+        }
+
         Schema::create('odps', function (Blueprint $table) {
             $table->id();
             $table->string('kode_odp')->unique();

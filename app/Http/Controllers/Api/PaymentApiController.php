@@ -160,7 +160,7 @@ class PaymentApiController extends Controller
     public function updateStatus(Request $request, string $id): JsonResponse
     {
         $validator = Validator::make($request->all(), [
-            'status' => 'required|in:lunas,belum_lunas',
+            'status' => 'required|in:lunas,belum_bayar',
             'keterangan' => 'nullable|string|max:500'
         ]);
 
@@ -182,6 +182,7 @@ class PaymentApiController extends Controller
                 ], 404);
             }
 
+            $wasPaid = $payment->status === 'lunas';
             $updateData = [
                 'status' => $request->status,
                 'keterangan' => $request->keterangan
@@ -192,6 +193,10 @@ class PaymentApiController extends Controller
             }
 
             $payment->update($updateData);
+
+            if ($request->status === 'lunas' && !$wasPaid) {
+                \App\Events\PembayaranLunas::dispatch($payment->fresh(), $request->user());
+            }
 
             return response()->json([
                 'success' => true,
@@ -235,11 +240,16 @@ class PaymentApiController extends Controller
                 ], 404);
             }
 
+            $wasPaid = $payment->status === 'lunas';
             $payment->update([
                 'status' => 'lunas',
                 'tanggal_bayar' => now(),
                 'keterangan' => $request->keterangan
             ]);
+
+            if (!$wasPaid) {
+                \App\Events\PembayaranLunas::dispatch($payment->fresh(), $request->user());
+            }
 
             return response()->json([
                 'success' => true,
@@ -335,9 +345,10 @@ class PaymentApiController extends Controller
                     'paket_id' => $customer->paket_id,
                     'nama_paket' => $customer->paket->nama_paket,
                     'harga_paket' => $customer->paket->harga,
+                    'jumlah' => $customer->paket->harga,
                     'bulan_tagihan' => $bulan,
                     'tahun_tagihan' => $tahun,
-                    'status' => 'belum_lunas',
+                    'status' => 'belum_bayar',
                     'penagih_id' => $customer->penagih_id,
                     'nama_penagih' => $customer->penagih->nama ?? null
                 ]);

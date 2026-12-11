@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Events\OnuAlertTriggered;
 use App\Models\Onu;
 use App\Models\OnuEvent;
 use Illuminate\Support\Facades\Auth;
@@ -43,9 +44,9 @@ class OnuEventService
     /**
      * Log LOS event
      */
-    public function logLos(Onu $onu): OnuEvent
+    public function logLos(Onu $onu, bool $dispatchAlert = true): OnuEvent
     {
-        return $this->logEvent(
+        $event = $this->logEvent(
             $onu,
             'los',
             'critical',
@@ -54,14 +55,20 @@ class OnuEventService
             null,
             "Loss of Signal detected untuk ONU {$onu->serial_number}"
         );
+
+        if ($dispatchAlert) {
+            OnuAlertTriggered::dispatch($onu, 'los', $onu->status, 'los');
+        }
+
+        return $event;
     }
 
     /**
      * Log Dying Gasp event
      */
-    public function logDyingGasp(Onu $onu): OnuEvent
+    public function logDyingGasp(Onu $onu, bool $dispatchAlert = true): OnuEvent
     {
-        return $this->logEvent(
+        $event = $this->logEvent(
             $onu,
             'dying_gasp',
             'critical',
@@ -70,6 +77,12 @@ class OnuEventService
             null,
             "Dying Gasp detected untuk ONU {$onu->serial_number}"
         );
+
+        if ($dispatchAlert) {
+            OnuAlertTriggered::dispatch($onu, 'dying_gasp', $onu->status, 'dying_gasp');
+        }
+
+        return $event;
     }
 
     /**
@@ -79,7 +92,7 @@ class OnuEventService
     {
         $severity = in_array($newStatus, ['los', 'dying_gasp']) ? 'critical' : 'info';
 
-        return $this->logEvent(
+        $event = $this->logEvent(
             $onu,
             'status_change',
             $severity,
@@ -88,6 +101,14 @@ class OnuEventService
             null,
             "Status ONU berubah dari {$oldStatus} ke {$newStatus}"
         );
+
+        if (in_array($newStatus, ['offline', 'los', 'dying_gasp'], true)) {
+            OnuAlertTriggered::dispatch($onu, $newStatus, $oldStatus, $newStatus);
+        } elseif ($newStatus === 'online' && in_array($oldStatus, ['offline', 'los', 'dying_gasp'], true)) {
+            OnuAlertTriggered::dispatch($onu, 'recovered', $oldStatus, $newStatus);
+        }
+
+        return $event;
     }
 
     /**

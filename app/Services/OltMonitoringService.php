@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Events\OltRecovered;
+use App\Events\OltUnreachable;
 use App\Models\Olt;
 use App\Services\OltDriverFactory;
 use Illuminate\Support\Facades\Log;
@@ -14,6 +16,8 @@ class OltMonitoringService
      */
     public function monitor(Olt $olt, bool $updateDatabase = true): array
     {
+        $wasUnreachable = in_array($olt->status, ['offline', 'error'], true);
+
         try {
             $driver = OltDriverFactory::create($olt);
             
@@ -28,6 +32,8 @@ class OltMonitoringService
                         'last_checked_at' => now(),
                     ]);
                 }
+
+                OltUnreachable::dispatch($olt, (string) ($connectionTest['message'] ?? 'Koneksi OLT gagal'));
                 
                 return $connectionTest;
             }
@@ -86,6 +92,10 @@ class OltMonitoringService
             // Cache data untuk quick access
             Cache::put("olt_data_{$olt->id}", $monitoringData, now()->addSeconds(config('olt.monitoring.cache_duration', 30)));
 
+            if ($wasUnreachable) {
+                OltRecovered::dispatch($olt);
+            }
+
             return $monitoringData;
         } catch (\Exception $e) {
             Log::error("OLT Monitoring Error [{$olt->kode_olt}]: " . $e->getMessage());
@@ -97,6 +107,8 @@ class OltMonitoringService
                     'last_checked_at' => now(),
                 ]);
             }
+
+            OltUnreachable::dispatch($olt, $e->getMessage());
 
             return [
                 'success' => false,

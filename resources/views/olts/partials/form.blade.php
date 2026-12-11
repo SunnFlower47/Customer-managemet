@@ -75,15 +75,15 @@
             <input type="text" name="username" value="{{ old('username', $currentOlt?->username) }}" class="{{ $inputClass }}" :required="connectionType !== 'snmp'">
         </div>
         <div>
-            <label class="{{ $labelClass }}">Password <span class="text-red-500" x-show="connectionType !== 'snmp'">*</span></label>
-            <input type="password" name="password" class="{{ $inputClass }}" placeholder="{{ $currentOlt ? 'Kosongkan jika tidak berubah' : '' }}" :required="connectionType !== 'snmp'">
+            <label class="{{ $labelClass }}">Password <span class="text-red-500" x-show="connectionType !== 'snmp' && {{ ($currentOlt && $currentOlt->password) ? 'false' : 'true' }}">*</span></label>
+            <input type="password" name="password" class="{{ $inputClass }}" placeholder="{{ $currentOlt ? 'Kosongkan jika tidak berubah' : '' }}" :required="connectionType !== 'snmp' && {{ ($currentOlt && $currentOlt->password) ? 'false' : 'true' }}">
         </div>
     </div>
     
     <!-- API Endpoint - Only show if API -->
     <div x-show="connectionType === 'api'" x-cloak>
         <label class="{{ $labelClass }}">API Endpoint <span class="text-red-500">*</span></label>
-        <input type="text" name="api_endpoint" value="{{ old('api_endpoint', $currentOlt?->api_endpoint) }}" class="{{ $inputClass }}" required>
+        <input type="text" name="api_endpoint" value="{{ old('api_endpoint', $currentOlt?->api_endpoint) }}" class="{{ $inputClass }}" :required="connectionType === 'api'">
         <p class="text-xs text-gray-500 mt-1">Format: http://192.168.1.100/api atau https://olt.example.com/api</p>
     </div>
     <div>

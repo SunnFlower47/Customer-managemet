@@ -174,13 +174,13 @@ class OltRealtimeMonitoringService
 
             // Log status change
             if ($oldStatus !== $onu->status) {
-                $this->onuEventService->logStatusChange($onu, $oldStatus, $onu->status);
+                $this->onuEventService->logStatusChange($onu, (string) $oldStatus, (string) $onu->status);
 
-                // Log LOS or Dying Gasp
+                // Log LOS or Dying Gasp (alert already dispatched via logStatusChange)
                 if ($onu->status === 'los') {
-                    $this->onuEventService->logLos($onu);
+                    $this->onuEventService->logLos($onu, false);
                 } elseif ($onu->status === 'dying_gasp') {
-                    $this->onuEventService->logDyingGasp($onu);
+                    $this->onuEventService->logDyingGasp($onu, false);
                 }
             }
 

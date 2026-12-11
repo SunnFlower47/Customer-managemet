@@ -627,19 +627,28 @@ class ZteC300Driver extends BaseOltDriver
             $onuData = $this->findOnuBySerial($onu->serial_number);
             if (!$onuData) throw new Exception('ONU not found');
 
+            $card = \App\Support\CliInputValidator::assertPositiveInt($onuData['card'], 'card');
+            $port = \App\Support\CliInputValidator::assertPositiveInt($onuData['port'], 'port');
+            $onuId = \App\Support\CliInputValidator::assertPositiveInt($onuData['onu_id'], 'onu_id');
+
             $cmds = [];
             $cmds[] = "configure terminal";
-            $cmds[] = "pon-onu-mng gpon-onu_{$onuData['card']}/{$onuData['port']}:{$onuData['onu_id']}";
+            $cmds[] = "pon-onu-mng gpon-onu_{$card}/{$port}:{$onuId}";
             
             // Clean up existing WAN
             $cmds[] = "no wan-ip 1"; 
             
             if ($service->wan_mode === 'pppoe') {
-                $cmds[] = "wan-ip 1 mode pppoe username {$service->pppoe_username} password {$service->pppoe_password} vlan-profile {$service->vlan_id} host 1";
+                $pppoeUser = \App\Support\CliInputValidator::assertSafe((string) $service->pppoe_username, 'pppoe_username', \App\Support\CliInputValidator::PPPOE_USERNAME_REGEX);
+                $pppoePass = \App\Support\CliInputValidator::assertSafe((string) ($service->pppoe_password ?? ''), 'pppoe_password', \App\Support\CliInputValidator::PPPOE_PASSWORD_REGEX);
+                $vlanId = \App\Support\CliInputValidator::assertPositiveInt($service->vlan_id, 'vlan_id');
+                $cmds[] = "wan-ip 1 mode pppoe username {$pppoeUser} password {$pppoePass} vlan-profile {$vlanId} host 1";
             } elseif ($service->wan_mode === 'static') {
-                $cmds[] = "wan-ip 1 mode static ip-profile {$service->name} host 1"; // Simplified
+                $profileName = \App\Support\CliInputValidator::assertSafe((string) ($service->name ?? 'static'), 'name', \App\Support\CliInputValidator::PROFILE_TOKEN_REGEX);
+                $cmds[] = "wan-ip 1 mode static ip-profile {$profileName} host 1"; // Simplified
             } else {
-                 $cmds[] = "wan-ip 1 mode bridge vlan-profile {$service->vlan_id} host 1";
+                 $vlanId = \App\Support\CliInputValidator::assertPositiveInt($service->vlan_id, 'vlan_id');
+                 $cmds[] = "wan-ip 1 mode bridge vlan-profile {$vlanId} host 1";
             }
             
             $cmds[] = "exit"; // exit pon-onu-mng

@@ -156,7 +156,7 @@ class WhatsAppController extends Controller
 
             // Get unpaid payments
             $query = Pembayaran::with(['pelanggan', 'pelanggan.paket'])
-                ->where('status', 'belum_lunas')
+                ->where('status', 'belum_bayar')
                 ->whereHas('pelanggan', function ($q) {
                     $q->whereNotNull('no_hp')->where('no_hp', '!=', '');
                 });

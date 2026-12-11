@@ -341,10 +341,16 @@ class PembayaranController extends BaseController
     public function markPaid(Request $request, Pembayaran $pembayaran)
     {
         $this->authorizePenagihRecord($pembayaran->penagih_id);
+        $wasPaid = $pembayaran->status === 'lunas';
+
         $pembayaran->update([
             'status' => 'lunas',
             'tanggal_bayar' => now()
         ]);
+
+        if (!$wasPaid) {
+            \App\Events\PembayaranLunas::dispatch($pembayaran->fresh(), Auth::user());
+        }
 
         // Preserve pagination and filters when redirecting
         $redirectParams = $request->only(['page', 'search', 'status', 'penagih_id', 'bulan', 'tahun']);
@@ -382,12 +388,22 @@ class PembayaranController extends BaseController
 
         // Hanya update data yang memang berubah status (hindari overwrite tanggal_bayar)
         if ($request->status === 'lunas') {
+            $newlyPaidIds = (clone $targetQuery)
+                ->where('status', '!=', 'lunas')
+                ->pluck('id');
+
             $count = (clone $targetQuery)
                 ->where('status', '!=', 'lunas')
                 ->update([
                     'status' => 'lunas',
                     'tanggal_bayar' => now(),
                 ]);
+
+            if ($newlyPaidIds->isNotEmpty()) {
+                Pembayaran::whereIn('id', $newlyPaidIds)->get()->each(function (Pembayaran $p) {
+                    \App\Events\PembayaranLunas::dispatch($p, Auth::user());
+                });
+            }
         } else {
             $count = (clone $targetQuery)
                 ->where('status', '!=', 'belum_bayar')
@@ -428,12 +444,22 @@ class PembayaranController extends BaseController
         }
 
         // Hanya tandai yang belum_bayar agar tanggal_bayar lama tidak tertimpa
+        $newlyPaidIds = (clone $targetQuery)
+            ->where('status', '!=', 'lunas')
+            ->pluck('id');
+
         $count = $targetQuery
             ->where('status', '!=', 'lunas')
             ->update([
                 'status' => 'lunas',
                 'tanggal_bayar' => now()
             ]);
+
+        if ($newlyPaidIds->isNotEmpty()) {
+            Pembayaran::whereIn('id', $newlyPaidIds)->get()->each(function (Pembayaran $p) {
+                \App\Events\PembayaranLunas::dispatch($p, Auth::user());
+            });
+        }
 
         $redirectParams = $request->only(['page', 'search', 'status', 'penagih_id', 'bulan', 'tahun']);
         return redirect()->route('pembayarans.index', $redirectParams)
@@ -478,6 +504,10 @@ class PembayaranController extends BaseController
             }
 
             $pembayaran->update($updateData);
+
+            if ($newStatus === 'lunas' && $oldStatus !== 'lunas') {
+                \App\Events\PembayaranLunas::dispatch($pembayaran->fresh(), Auth::user());
+            }
 
             $response = [
                 'success' => true,

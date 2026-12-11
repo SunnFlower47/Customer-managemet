@@ -28,6 +28,7 @@ class RolePermissionSeeder extends Seeder
             'edit-pelanggan',
             'delete-pelanggan',
             'export-pelanggan',
+            'isolir-pelanggan',
 
             // Paket
             'view-paket',

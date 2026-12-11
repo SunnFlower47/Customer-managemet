@@ -62,6 +62,14 @@
                 </div>
             </button>
             @endcan
+            <button type="button" class="tab-button-mobile flex-shrink-0" data-settings-tab="telegram" id="tab-telegram">
+                <div class="flex flex-col items-center p-2 sm:p-3 min-w-[70px] sm:min-w-[80px]">
+                    <div class="w-8 h-8 sm:w-10 sm:h-10 bg-sky-100 rounded-lg flex items-center justify-center mb-1 sm:mb-2">
+                        <i class="fas fa-paper-plane text-sky-600 text-sm sm:text-base"></i>
+                    </div>
+                    <span class="text-[10px] sm:text-xs font-semibold text-center leading-tight">Telegram</span>
+                </div>
+            </button>
         </nav>
         <div class="tab-scroll-indicator sm:hidden">
             <span class="text-[11px] font-medium text-slate-500 flex items-center gap-2">
@@ -126,6 +134,48 @@
                             </button>
                         </div>
                     </form>
+
+                    <!-- Telegram Bot Account Linking -->
+                    <div class="mt-6 pt-6 border-t border-gray-200 space-y-3">
+                        <div class="flex items-center justify-between gap-4">
+                            <div>
+                                <p class="text-xs uppercase tracking-wide text-indigo-500 font-semibold">Bot Telegram</p>
+                                <h3 class="text-sm font-semibold text-gray-900">Tautan Notifikasi & Kontrol Telegram</h3>
+                                <p class="text-xs text-gray-600">
+                                    Status:
+                                    @if(auth()->user()?->hasLinkedTelegram())
+                                        <span class="text-green-700 font-semibold">Terhubung (Chat ID: {{ auth()->user()->telegram_chat_id }})</span>
+                                    @else
+                                        <span class="text-gray-600">Belum terhubung</span>
+                                    @endif
+                                </p>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <form action="{{ route('telegram.link-code') }}" method="POST">
+                                    @csrf
+                                    <button type="submit" class="bg-indigo-600 text-white px-4 py-2 rounded-xl text-xs font-semibold hover:bg-indigo-700 transition">
+                                        Buat Kode /link (10 menit)
+                                    </button>
+                                </form>
+                                @if(auth()->user()?->hasLinkedTelegram())
+                                    <form action="{{ route('telegram.unlink') }}" method="POST">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="bg-red-50 text-red-700 border border-red-200 px-3 py-2 rounded-xl text-xs font-semibold hover:bg-red-100 transition">
+                                            Putuskan
+                                        </button>
+                                    </form>
+                                @endif
+                            </div>
+                        </div>
+                        @if(session('telegram_link_code'))
+                            <div class="bg-indigo-50 border border-indigo-200 text-indigo-900 px-4 py-3 rounded-xl text-xs space-y-1">
+                                <p class="font-semibold">Kirim pesan berikut di <strong>private chat</strong> ke Bot Telegram:</p>
+                                <p class="text-base font-mono font-bold select-all">/link {{ session('telegram_link_code') }}</p>
+                                <p class="text-indigo-700">Berlaku hingga: {{ session('telegram_link_expires_at') }}</p>
+                            </div>
+                        @endif
+                    </div>
             </div>
 
 
@@ -635,11 +685,255 @@
                         </div>
                     </div>
                 </div>
-            </div>
             @endcan
+
+            <!-- Telegram Settings Tab -->
+            <div id="content-telegram" class="tab-content hidden space-y-6" data-settings-content="telegram">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-4 border-b border-gray-100">
+                    <div>
+                        <p class="text-xs uppercase tracking-wide text-indigo-500 font-semibold">Bot Telegram</p>
+                        <h2 class="text-base font-semibold text-gray-900">Pengaturan Operasional & Notifikasi Telegram</h2>
+                        <p class="text-xs text-gray-500 mt-0.5">
+                            Token bot dan webhook secret tetap tersimpan aman di file <code>.env</code> server dan tidak disimpan ke database.
+                        </p>
+                    </div>
+                    <span class="self-start sm:self-center inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold {{ $telegramSettings['is_enabled'] ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-100 text-gray-700' }}">
+                        <span class="w-2 h-2 rounded-full mr-1.5 {{ $telegramSettings['is_enabled'] ? 'bg-emerald-500' : 'bg-gray-400' }}"></span>
+                        {{ $telegramSettings['is_enabled'] ? 'Bot Aktif' : 'Bot Nonaktif' }}
+                    </span>
+                </div>
+
+                @if(!($telegramSchemaReady ?? true))
+                    <div class="bg-amber-50 border border-amber-200 text-amber-900 px-4 py-3.5 rounded-xl text-xs space-y-1">
+                        <p class="font-semibold"><i class="fas fa-database mr-1.5"></i>Migrasi Database Telegram Belum Dijalankan</p>
+                        <p>Kolom <code>users.telegram_chat_id</code> atau tabel <code>telegram_settings</code> belum ada di database aktif. Jalankan <code>php artisan migrate</code> agar fitur penautan dan penyimpanan pengaturan Telegram aktif.</p>
+                    </div>
+                @endif
+
+                @if(session('success'))
+                    <div class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-xl text-sm">
+                        <i class="fas fa-check-circle mr-2"></i>{{ session('success') }}
+                    </div>
+                @endif
+                @if(session('error'))
+                    <div class="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl text-sm">
+                        <i class="fas fa-exclamation-triangle mr-2"></i>{{ session('error') }}
+                    </div>
+                @endif
+
+                <!-- Status Kredensial .env & Aksi Webhook/Test -->
+                <div class="bg-gray-50 border border-gray-200 rounded-2xl p-4 sm:p-5 space-y-4">
+                    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+                        <div class="space-y-1">
+                            <h3 class="text-sm font-semibold text-gray-900">Status Kredensial Environment (.env)</h3>
+                            <p class="text-xs text-gray-600 break-all">
+                                URL Webhook: <code class="bg-white px-2 py-0.5 rounded border border-gray-200 text-indigo-700">{{ $telegramEnvStatus['webhook_url'] }}</code>
+                            </p>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold {{ $telegramEnvStatus['has_bot_token'] ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800' }}">
+                                <i class="fas {{ $telegramEnvStatus['has_bot_token'] ? 'fa-check-circle' : 'fa-times-circle' }} mr-1.5"></i>
+                                TELEGRAM_BOT_TOKEN: {{ $telegramEnvStatus['has_bot_token'] ? 'Terpasang' : 'Kosong' }}
+                            </span>
+                            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold {{ $telegramEnvStatus['has_webhook_secret'] ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' }}">
+                                <i class="fas {{ $telegramEnvStatus['has_webhook_secret'] ? 'fa-shield-alt' : 'fa-exclamation-circle' }} mr-1.5"></i>
+                                WEBHOOK_SECRET: {{ $telegramEnvStatus['has_webhook_secret'] ? 'Terpasang' : 'Kosong' }}
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap gap-2.5 pt-3 border-t border-gray-200">
+                        <form action="{{ route('settings.telegram.test') }}" method="POST">
+                            @csrf
+                            <button type="submit" class="inline-flex items-center bg-indigo-600 text-white px-4 py-2.5 rounded-xl text-xs font-semibold hover:bg-indigo-700 shadow-sm transition">
+                                <i class="fas fa-plug mr-1.5"></i>Test Koneksi Bot (getMe)
+                            </button>
+                        </form>
+                        <form action="{{ route('settings.telegram.webhook.sync') }}" method="POST">
+                            @csrf
+                            <button type="submit" class="inline-flex items-center bg-emerald-600 text-white px-4 py-2.5 rounded-xl text-xs font-semibold hover:bg-emerald-700 shadow-sm transition">
+                                <i class="fas fa-link mr-1.5"></i>Pasang Webhook
+                            </button>
+                        </form>
+                        <form action="{{ route('settings.telegram.webhook.delete') }}" method="POST">
+                            @csrf
+                            <button type="submit" class="inline-flex items-center bg-amber-50 text-amber-800 border border-amber-200 px-4 py-2.5 rounded-xl text-xs font-semibold hover:bg-amber-100 transition">
+                                <i class="fas fa-unlink mr-1.5"></i>Hapus Webhook (Polling)
+                            </button>
+                        </form>
+                        <a href="{{ route('telegram.link') }}" class="inline-flex items-center bg-white text-gray-700 border border-gray-300 px-4 py-2.5 rounded-xl text-xs font-semibold hover:bg-gray-50 transition">
+                            <i class="fas fa-qrcode mr-1.5"></i>Buat Kode /link Akun Saya
+                        </a>
+                    </div>
+                </div>
+
+                <!-- Form Pengaturan Operasional Telegram -->
+                <form action="{{ route('settings.telegram.update') }}" method="POST" class="space-y-6 bg-white border border-gray-200 rounded-2xl p-4 sm:p-6">
+                    @csrf
+                    @method('PUT')
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
+                        <label class="flex items-center justify-between gap-4 border border-gray-200 rounded-xl p-4 bg-gray-50 cursor-pointer hover:bg-gray-100/70 transition">
+                            <div>
+                                <p class="text-sm font-semibold text-gray-900">Aktifkan Alert & Kontrol Telegram</p>
+                                <p class="text-xs text-gray-500 mt-0.5">Matikan sementara seluruh notifikasi keluar saat maintenance</p>
+                            </div>
+                            <input type="checkbox" name="is_enabled" value="1" class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 h-5 w-5 flex-shrink-0"
+                                   {{ old('is_enabled', $telegramSettings['is_enabled']) ? 'checked' : '' }}>
+                        </label>
+
+                        <div class="border border-gray-200 rounded-xl p-4 bg-gray-50">
+                            <label class="block text-xs font-semibold text-gray-700 mb-1.5">Mode Transport Bot</label>
+                            <select name="mode" class="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm font-medium bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                                <option value="webhook" {{ old('mode', $telegramSettings['mode']) === 'webhook' ? 'selected' : '' }}>Webhook (Server dengan HTTPS Publik)</option>
+                                <option value="polling" {{ old('mode', $telegramSettings['mode']) === 'polling' ? 'selected' : '' }}>Polling (php artisan telegram:poll via Supervisor)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="space-y-3">
+                        <h3 class="text-xs uppercase tracking-wide text-indigo-500 font-semibold">Threshold Anti-Spam, Anti-Flap & Keamanan</h3>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-700 mb-1.5">Cooldown Alert (detik)</label>
+                                <input type="number" min="0" max="86400" name="alert_cooldown_seconds"
+                                       value="{{ old('alert_cooldown_seconds', $telegramSettings['alert_cooldown_seconds']) }}"
+                                       class="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm bg-gray-50 focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-700 mb-1.5">Anti-Flap ONU/OLT (jumlah poll)</label>
+                                <input type="number" min="1" max="20" name="alert_anti_flap_polls"
+                                       value="{{ old('alert_anti_flap_polls', $telegramSettings['alert_anti_flap_polls']) }}"
+                                       class="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm bg-gray-50 focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-700 mb-1.5">Anti-Flap Minimum Durasi (menit)</label>
+                                <input type="number" min="0" max="120" name="alert_anti_flap_minutes"
+                                       value="{{ old('alert_anti_flap_minutes', $telegramSettings['alert_anti_flap_minutes']) }}"
+                                       class="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm bg-gray-50 focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-700 mb-1.5">Kegagalan MikroTik Beruntun (DOWN)</label>
+                                <input type="number" min="1" max="20" name="mikrotik_down_consecutive_failures"
+                                       value="{{ old('mikrotik_down_consecutive_failures', $telegramSettings['mikrotik_down_consecutive_failures']) }}"
+                                       class="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm bg-gray-50 focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-700 mb-1.5">Ambang Gangguan Massal (ONU)</label>
+                                <input type="number" min="2" max="100" name="mass_outage_threshold"
+                                       value="{{ old('mass_outage_threshold', $telegramSettings['mass_outage_threshold']) }}"
+                                       class="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm bg-gray-50 focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-700 mb-1.5">Window Gangguan Massal (detik)</label>
+                                <input type="number" min="10" max="3600" name="mass_outage_window_seconds"
+                                       value="{{ old('mass_outage_window_seconds', $telegramSettings['mass_outage_window_seconds']) }}"
+                                       class="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm bg-gray-50 focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-700 mb-1.5">Batas Aksi Isolir/Unisolir per Jam</label>
+                                <input type="number" min="1" max="200" name="action_rate_limit_per_hour"
+                                       value="{{ old('action_rate_limit_per_hour', $telegramSettings['action_rate_limit_per_hour']) }}"
+                                       class="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm bg-gray-50 focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-700 mb-1.5">Masa Berlaku Konfirmasi (detik)</label>
+                                <input type="number" min="15" max="600" name="confirmation_ttl_seconds"
+                                       value="{{ old('confirmation_ttl_seconds', $telegramSettings['confirmation_ttl_seconds']) }}"
+                                       class="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm bg-gray-50 focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-700 mb-1.5">Masa Berlaku Kode /link (menit)</label>
+                                <input type="number" min="1" max="60" name="link_token_ttl_minutes"
+                                       value="{{ old('link_token_ttl_minutes', $telegramSettings['link_token_ttl_minutes']) }}"
+                                       class="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm bg-gray-50 focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="space-y-3">
+                        <h3 class="text-xs uppercase tracking-wide text-indigo-500 font-semibold">Kategori Notifikasi Keluar</h3>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                            @php
+                                $toggleItems = [
+                                    'notify_onu_alerts' => 'ONU Down / LOS / Dying Gasp & Mass Outage',
+                                    'notify_olt_alerts' => 'OLT Unreachable & Pemulihan',
+                                    'notify_mikrotik_health' => 'Kesehatan Router MikroTik (DOWN / UP)',
+                                    'notify_payment_proof' => 'Bukti Pembayaran Pelanggan Masuk',
+                                    'notify_overdue_summary' => 'Ringkasan Harian Tagihan Overdue',
+                                    'notify_isolir_events' => 'Hasil Isolir & Alert Batas Auto-Isolir',
+                                ];
+                            @endphp
+                            @foreach($toggleItems as $field => $label)
+                                <label class="flex items-center gap-3 border border-gray-200 rounded-xl p-3.5 bg-gray-50/70 cursor-pointer hover:bg-indigo-50/40 hover:border-indigo-200 transition">
+                                    <input type="checkbox" name="{{ $field }}" value="1"
+                                           class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 h-4 w-4 flex-shrink-0"
+                                           {{ old($field, $telegramSettings[$field]) ? 'checked' : '' }}>
+                                    <span class="text-xs font-medium text-gray-700 leading-snug">{{ $label }}</span>
+                                </label>
+                            @endforeach
+                        </div>
+                    </div>
+
+                    <div class="pt-4 border-t border-gray-200 flex justify-end">
+                        <button type="submit" class="w-full sm:w-auto bg-gradient-to-r from-indigo-600 to-indigo-700 text-white px-6 py-3 rounded-xl text-sm font-semibold hover:shadow-lg transition">
+                            <i class="fas fa-save mr-2"></i>Simpan Pengaturan Telegram
+                        </button>
+                    </div>
+                </form>
+
+                <!-- Daftar Akun Admin yang Sudah Tertaut -->
+                <div class="bg-white border border-gray-200 rounded-2xl p-4 sm:p-6 space-y-4">
+                    <div>
+                        <h3 class="text-sm font-semibold text-gray-900">Akun Admin / Operator Tertaut ({{ $telegramLinkedUsers->count() }})</h3>
+                        <p class="text-xs text-gray-500 mt-0.5">Hanya akun aktif terhubung dengan permission sesuai yang dapat menerima alert atau menjalankan perintah bot.</p>
+                    </div>
+
+                    @if($telegramLinkedUsers->isEmpty())
+                        <div class="rounded-xl border border-dashed border-gray-200 bg-gray-50 px-4 py-5 text-center text-xs text-gray-500">
+                            Belum ada akun yang terhubung ke Telegram. Klik <strong>Buat Kode /link Akun Saya</strong> di atas untuk menautkan akun.
+                        </div>
+                    @else
+                        <div class="overflow-x-auto rounded-xl border border-gray-200">
+                            <table class="min-w-full text-xs divide-y divide-gray-200">
+                                <thead class="bg-gray-50">
+                                    <tr>
+                                        <th class="px-4 py-2.5 text-left font-semibold text-gray-600">Nama</th>
+                                        <th class="px-4 py-2.5 text-left font-semibold text-gray-600">Role</th>
+                                        <th class="px-4 py-2.5 text-left font-semibold text-gray-600">Chat ID</th>
+                                        <th class="px-4 py-2.5 text-left font-semibold text-gray-600">Tertaut Pada</th>
+                                        <th class="px-4 py-2.5 text-right font-semibold text-gray-600">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-gray-100 bg-white">
+                                    @foreach($telegramLinkedUsers as $linkedUser)
+                                        <tr class="hover:bg-gray-50">
+                                            <td class="px-4 py-2.5 font-medium text-gray-900">{{ $linkedUser->name }}</td>
+                                            <td class="px-4 py-2.5 text-gray-600">
+                                                <span class="inline-flex px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 font-semibold">{{ $linkedUser->role }}</span>
+                                            </td>
+                                            <td class="px-4 py-2.5 font-mono text-gray-700">{{ $linkedUser->telegram_chat_id }}</td>
+                                            <td class="px-4 py-2.5 text-gray-500">
+                                                {{ $linkedUser->telegram_linked_at ? $linkedUser->telegram_linked_at->setTimezone('Asia/Jakarta')->format('d/m/Y H:i') . ' WIB' : '-' }}
+                                            </td>
+                                            <td class="px-4 py-2.5 text-right">
+                                                <form action="{{ route('settings.telegram.unlink-user', $linkedUser) }}" method="POST" class="inline">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button type="submit" class="text-rose-600 hover:text-rose-800 font-semibold">Putuskan</button>
+                                                </form>
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    @endif
+                </div>
+            </div>
         </div>
     </div>
- <!-- end settings tabs wrapper -->
+</div> <!-- end settings tabs wrapper -->
 
 <!-- Edit Role Modal -->
 <div id="editRoleModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 hidden z-50">
@@ -818,7 +1112,7 @@
 
 #settings-tab-content-wrapper {
     position: relative;
-    min-height: 400px;
+    min-height: 220px;
     overflow: visible;
     width: 100%;
     display: block;
@@ -842,19 +1136,11 @@ document.addEventListener('DOMContentLoaded', function () {
     const tabButtons = Array.from(document.querySelectorAll('[data-settings-tab]'));
     const tabContents = Array.from(document.querySelectorAll('[data-settings-content]'));
 
-    console.log('Settings tabs: Found buttons:', tabButtons.length);
-    console.log('Settings tabs: Found contents:', tabContents.length);
-    console.log('Settings tabs: Tab buttons:', tabButtons.map(b => b.dataset.settingsTab));
-    console.log('Settings tabs: Tab contents:', tabContents.map(c => c.dataset.settingsContent));
-
     if (!tabButtons.length || !tabContents.length) {
-        console.warn('Settings tabs: No tab buttons or contents found');
         return;
     }
 
     const validTabs = tabContents.map(el => el.dataset.settingsContent);
-    console.log('Settings tabs: Valid tabs found:', validTabs);
-
     const pickValid = value => (value && validTabs.includes(value)) ? value : null;
     const params = new URLSearchParams(window.location.search);
     const initialTab =
@@ -863,130 +1149,29 @@ document.addEventListener('DOMContentLoaded', function () {
         pickValid(localStorage.getItem('settingsActiveTab')) ||
         validTabs[0];
 
-    console.log('Settings tabs: Initial tab:', initialTab);
-
     const showTab = (tabName, { skipSave = false } = {}) => {
         if (!validTabs.includes(tabName)) {
-            console.warn('Settings tabs: Invalid tab name:', tabName);
             return;
         }
 
-        console.log('Settings tabs: Showing tab:', tabName);
-
-        // Find the specific tab content
         const activeContent = tabContents.find(c => c.dataset.settingsContent === tabName);
         if (!activeContent) {
-            console.error('Settings tabs: Tab content not found for:', tabName);
-            console.error('Settings tabs: Available contents:', tabContents.map(c => c.dataset.settingsContent));
             return;
         }
 
-        // Hide all tab contents first
         tabContents.forEach(content => {
             if (content !== activeContent) {
                 content.classList.add('hidden');
                 content.style.setProperty('display', 'none', 'important');
-                content.style.setProperty('visibility', 'hidden', 'important');
-                content.style.setProperty('opacity', '0', 'important');
-                content.style.setProperty('height', '0', 'important');
-                content.style.setProperty('overflow', 'hidden', 'important');
-                content.style.setProperty('pointer-events', 'none', 'important');
             }
         });
 
-        // Show the active tab content - ensure it's visible and takes up space
         activeContent.classList.remove('hidden');
-        activeContent.style.removeProperty('display');
-        activeContent.style.removeProperty('visibility');
-        activeContent.style.removeProperty('opacity');
-        activeContent.style.removeProperty('height');
-        activeContent.style.removeProperty('overflow');
-        activeContent.style.removeProperty('pointer-events');
         activeContent.style.setProperty('display', 'block', 'important');
-        activeContent.style.setProperty('visibility', 'visible', 'important');
-        activeContent.style.setProperty('opacity', '1', 'important');
-        activeContent.style.setProperty('position', 'relative', 'important');
-        activeContent.style.setProperty('width', '100%', 'important');
-        activeContent.style.setProperty('min-height', '200px', 'important');
 
-        // Ensure parent wrapper is visible and has proper height
-        const parentCard = activeContent.closest('#settings-tab-content-wrapper');
-        if (parentCard) {
-            parentCard.style.setProperty('display', 'block', 'important');
-            parentCard.style.setProperty('min-height', '400px', 'important');
-            parentCard.style.setProperty('position', 'relative', 'important');
-            parentCard.style.setProperty('width', '100%', 'important');
-            parentCard.style.setProperty('overflow', 'visible', 'important');
-
-            // Ensure active content is inside the wrapper
-            if (!parentCard.contains(activeContent)) {
-                console.error('Settings tabs: Active content is not inside wrapper!');
-            }
-        }
-
-        // Force multiple reflows to ensure styles are applied
-        void activeContent.offsetHeight;
-        void activeContent.offsetWidth;
-
-        // Wait a bit and check again
-        setTimeout(() => {
-            console.log('Settings tabs: After timeout - offsetHeight:', activeContent.offsetHeight);
-            console.log('Settings tabs: After timeout - scrollHeight:', activeContent.scrollHeight);
-            if (activeContent.offsetHeight === 0) {
-                // If still 0, try forcing a layout recalculation
-                activeContent.style.setProperty('display', 'none', 'important');
-                void activeContent.offsetHeight;
-                activeContent.style.setProperty('display', 'block', 'important');
-                void activeContent.offsetHeight;
-            }
-        }, 100);
-
-        console.log('Settings tabs: Active content element:', activeContent);
-        console.log('Settings tabs: Active content ID:', activeContent.id);
-        console.log('Settings tabs: Active content classes:', activeContent.className);
-        console.log('Settings tabs: Active content innerHTML length:', activeContent.innerHTML.length);
-        console.log('Settings tabs: Active content display (computed):', window.getComputedStyle(activeContent).display);
-        console.log('Settings tabs: Active content visibility (computed):', window.getComputedStyle(activeContent).visibility);
-        console.log('Settings tabs: Active content height (computed):', window.getComputedStyle(activeContent).height);
-        console.log('Settings tabs: Active content min-height (computed):', window.getComputedStyle(activeContent).minHeight);
-        console.log('Settings tabs: Active content parent:', activeContent.parentElement);
-        console.log('Settings tabs: Active content parent display:', activeContent.parentElement ? window.getComputedStyle(activeContent.parentElement).display : 'N/A');
-        console.log('Settings tabs: Active content offsetHeight:', activeContent.offsetHeight);
-        console.log('Settings tabs: Active content scrollHeight:', activeContent.scrollHeight);
-        console.log('Settings tabs: Active content first child:', activeContent.firstElementChild);
-        console.log('Settings tabs: Active content first child display:', activeContent.firstElementChild ? window.getComputedStyle(activeContent.firstElementChild).display : 'N/A');
-
-        // Update button states
         tabButtons.forEach(button => {
             const isActive = button.dataset.settingsTab === tabName;
             button.classList.toggle('active', isActive);
-
-            // Update icon box colors
-            const iconBox = button.querySelector('.w-8, .w-10');
-            const icon = button.querySelector('.fas');
-            const label = button.querySelector('span');
-
-            if (isActive) {
-                if (iconBox) {
-                    iconBox.className = iconBox.className.replace(/bg-\w+-\d+/g, '') + ' bg-indigo-100';
-                }
-                if (icon) {
-                    icon.className = icon.className.replace(/text-\w+-\d+/g, '') + ' text-indigo-600';
-                }
-                if (label) {
-                    label.className = label.className.replace(/text-\w+-\d+/g, '') + ' text-indigo-600 font-semibold';
-                }
-            } else {
-                if (iconBox) {
-                    iconBox.className = iconBox.className.replace(/bg-\w+-\d+/g, '') + ' bg-gray-100';
-                }
-                if (icon) {
-                    icon.className = icon.className.replace(/text-\w+-\d+/g, '') + ' text-gray-600';
-                }
-                if (label) {
-                    label.className = label.className.replace(/text-\w+-\d+/g, '').replace(/font-semibold/g, '');
-                }
-            }
         });
 
         if (!skipSave) {
@@ -995,20 +1180,15 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     };
 
-    // Add click handlers
     tabButtons.forEach(button => {
         button.addEventListener('click', function(e) {
             e.preventDefault();
-            const tabName = this.dataset.settingsTab;
-            console.log('Settings tabs: Button clicked:', tabName);
-            showTab(tabName);
+            showTab(this.dataset.settingsTab);
         });
     });
 
-    // Initialize with initial tab
     showTab(initialTab, { skipSave: true });
 
-    // Handle hash changes
     window.addEventListener('hashchange', function() {
         const hashTab = pickValid(window.location.hash.replace('#', ''));
         if (hashTab) {

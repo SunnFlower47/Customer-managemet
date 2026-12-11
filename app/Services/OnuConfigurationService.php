@@ -44,10 +44,18 @@ class OnuConfigurationService
             $result = $driver->configureService($onu, $service, $payload);
 
             if (!$result['success']) {
+                $safePayload = $payload;
+                if (array_key_exists('pppoe_password', $safePayload) && !is_null($safePayload['pppoe_password'])) {
+                    $safePayload['pppoe_password'] = '[REDACTED]';
+                }
+                if (isset($safePayload['wifi']) && is_array($safePayload['wifi']) && array_key_exists('password', $safePayload['wifi'])) {
+                    $safePayload['wifi']['password'] = '[REDACTED]';
+                }
+
                 Log::warning('Gagal menerapkan konfigurasi ONU', [
                     'onu_id' => $onu->id,
                     'service_id' => $service->id,
-                    'payload' => $payload,
+                    'payload' => $safePayload,
                     'driver_message' => $result['message'] ?? null,
                 ]);
             }

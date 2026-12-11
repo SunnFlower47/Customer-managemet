@@ -50,4 +50,23 @@ if (env('OLT_AUTO_SYNC_ENABLED', true)) {
 // MikroTik Sync - Sync PPPoE users every 10 minutes
 Schedule::command('mikrotik:sync')
     ->everyTenMinutes()
+    ->withoutOverlapping()
     ->description('Synchronize MikroTik PPPoE users with local database');
+
+// Billing Auto-Isolir (disabled & dry-run by default via ISOLIR_AUTO_ENABLED=false / ISOLIR_DRY_RUN=true)
+Schedule::command('billing:auto-isolir')
+    ->dailyAt('09:30')
+    ->withoutOverlapping()
+    ->description('Auto-isolir overdue customers when ISOLIR_AUTO_ENABLED=true');
+
+// MikroTik router health check every minute
+Schedule::command('mikrotik:health')
+    ->everyMinute()
+    ->withoutOverlapping()
+    ->description('Check MikroTik router connectivity health and send DOWN/UP alerts');
+
+// Daily summary of overdue bills (one summary alert, not per-customer spam)
+Schedule::command('billing:send-overdue-summary')
+    ->dailyAt('09:45')
+    ->withoutOverlapping()
+    ->description('Send daily Telegram summary of overdue unpaid bills');

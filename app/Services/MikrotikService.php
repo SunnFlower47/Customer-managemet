@@ -16,35 +16,86 @@ class MikrotikService
     protected $debug = false;
     protected $error_no;
     protected $error_str;
+    protected bool $lastReadReceivedDone = false;
 
     /**
      * Connect to MikroTik Router
      */
     public function connect(Mikrotik $router)
     {
+        if ($this->connected) {
+            $this->disconnect();
+        }
+
         $this->router = $router;
-        $this->socket = @fsockopen($router->ip_address, $router->port ?? 8728, $this->error_no, $this->error_str, 5);
+        $this->socket = $this->openSocket($router, 5);
 
         if (!$this->socket) {
             throw new Exception("Connection failed: {$this->error_str} ({$this->error_no})");
         }
 
+        @stream_set_timeout($this->socket, 10);
+
         // Login process
         if (!$this->login($router->username, $router->decrypted_password)) {
             fclose($this->socket);
+            $this->socket = null;
             throw new Exception("Authentication failed for user: {$router->username}");
         }
 
         $this->connected = true;
-        
+
         // Update status
-        $router->update([
-            'connection_status' => 'online',
-            'last_connected_at' => now(),
-            'last_error' => null
-        ]);
+        if ($router->exists) {
+            $router->update([
+                'connection_status' => 'online',
+                'last_connected_at' => now(),
+                'last_error' => null,
+            ]);
+        }
 
         return $this;
+    }
+
+    /**
+     * Open raw socket to MikroTik RouterOS API (supports plaintext TCP 8728 and TLS 8729).
+     *
+     * @return resource|false
+     */
+    protected function openSocket(Mikrotik $router, int $timeout = 5)
+    {
+        $useSsl = $router->shouldUseSsl();
+        $defaultPort = $useSsl ? 8729 : 8728;
+        $port = $router->port ?? $defaultPort;
+        $scheme = $useSsl ? 'ssl' : 'tcp';
+        $target = "{$scheme}://{$router->ip_address}:{$port}";
+
+        if ($useSsl) {
+            $verify = $router->ssl_verify ?? true;
+            $context = stream_context_create([
+                'ssl' => [
+                    'verify_peer' => (bool) $verify,
+                    'verify_peer_name' => (bool) $verify,
+                    'allow_self_signed' => !(bool) $verify,
+                ],
+            ]);
+
+            return @stream_socket_client(
+                $target,
+                $this->error_no,
+                $this->error_str,
+                $timeout,
+                STREAM_CLIENT_CONNECT,
+                $context
+            );
+        }
+
+        return @stream_socket_client(
+            $target,
+            $this->error_no,
+            $this->error_str,
+            $timeout
+        );
     }
 
     /**
@@ -79,15 +130,21 @@ class MikrotikService
     public function syncPppoeUsers(Mikrotik $router): array
     {
         try {
+            if ($this->connected && $this->router && $this->router->id !== $router->id) {
+                $this->disconnect();
+            }
+
             if (!$this->connected) {
                 $this->connect($router);
             }
 
             // Get Secrets (Users)
             $secrets = $this->comm('/ppp/secret/print');
-            
+            $this->assertNoTrap($secrets, 'Gagal membaca /ppp/secret');
+
             // Get Active Connections
             $activeConnections = $this->comm('/ppp/active/print');
+            $this->assertNoTrap($activeConnections, 'Gagal membaca /ppp/active');
             $activeMap = [];
             foreach ($activeConnections as $active) {
                 if (isset($active['name'])) {
@@ -97,6 +154,7 @@ class MikrotikService
 
             // Get PPP Profiles (for users that inherit remote-address from profile)
             $profiles = $this->comm('/ppp/profile/print');
+            $this->assertNoTrap($profiles, 'Gagal membaca /ppp/profile');
             $profileMap = [];
             foreach ($profiles as $profile) {
                 if (!empty($profile['name'])) {
@@ -107,18 +165,22 @@ class MikrotikService
             $syncedCount = 0;
             $newCount = 0;
             $updatedCount = 0;
+            $syncedUsernames = [];
 
-            // Mark all existing as inactive first (optional strategy, or just update synced_at)
-            // For now, we'll just update/create
-            
             foreach ($secrets as $secret) {
                 // Skip if name is empty
-                if (empty($secret['name'])) continue;
+                if (empty($secret['name'])) {
+                    continue;
+                }
 
                 $username = $secret['name'];
+                $syncedUsernames[] = $username;
+                $existingPppoeUser = MikrotikPppoeUser::where('mikrotik_id', $router->id)
+                    ->where('username', $username)
+                    ->first();
                 $isActive = isset($activeMap[$username]);
-                $lastSeen = $isActive ? now() : null;
-                $macAddress = $isActive ? ($activeMap[$username]['caller-id'] ?? null) : null;
+                $lastSeen = $isActive ? now() : $existingPppoeUser?->last_seen;
+                $macAddress = $activeMap[$username]['caller-id'] ?? null;
                 $profileName = $secret['profile'] ?? 'default';
                 $profileRemoteAddress = $profileMap[$profileName]['remote-address'] ?? null;
 
@@ -129,7 +191,7 @@ class MikrotikService
                 $remoteAddress = $activeMap[$username]['address']
                     ?? ($secret['remote-address'] ?? $profileRemoteAddress);
                 $status = ($secret['disabled'] ?? 'false') === 'true' ? 'disabled' : 'enabled';
-                
+
                 // Find or Create PPPoE User Record
                 $pppoeUser = MikrotikPppoeUser::updateOrCreate(
                     [
@@ -137,7 +199,7 @@ class MikrotikService
                         'username' => $username,
                     ],
                     [
-                        'password' => $secret['password'] ?? null, // Note: active/print doesn't show pw, secret/print might
+                        'password' => $secret['password'] ?? null,
                         'service' => $secret['service'] ?? 'pppoe',
                         'profile' => $profileName,
                         'local_address' => $secret['local-address'] ?? null,
@@ -184,128 +246,230 @@ class MikrotikService
                 $syncedCount++;
             }
 
+            // Remove stale PPPoE users that no longer exist on this router
+            $staleQuery = MikrotikPppoeUser::where('mikrotik_id', $router->id);
+            if (!empty($syncedUsernames)) {
+                $staleQuery->whereNotIn('username', $syncedUsernames);
+            }
+            $deletedCount = $staleQuery->delete();
+
+            // Mark unlinked customers on this router whose PPPoE no longer exists
+            $stalePelangganQuery = Pelanggan::where('mikrotik_id', $router->id);
+            if (!empty($syncedUsernames)) {
+                $stalePelangganQuery->whereNotIn('pppoe', $syncedUsernames);
+            }
+            $stalePelangganQuery->update([
+                'exists_in_mikrotik' => false,
+                'mikrotik_last_checked' => now(),
+            ]);
+
             return [
                 'success' => true,
                 'total' => $syncedCount,
                 'new' => $newCount,
-                'updated' => $updatedCount
+                'updated' => $updatedCount,
+                'deleted' => $deletedCount,
             ];
-
         } catch (Exception $e) {
+            if ($router->exists) {
+                $router->update([
+                    'connection_status' => 'error',
+                    'last_error' => $e->getMessage(),
+                ]);
+            }
+
             return [
                 'success' => false,
-                'message' => $e->getMessage()
+                'total' => 0,
+                'new' => 0,
+                'updated' => 0,
+                'deleted' => 0,
+                'message' => $e->getMessage(),
             ];
+        } finally {
+            $this->disconnect();
         }
+    }
+
+    /**
+     * Fetch a single PPPoE secret by exact username (returns null if not found; throws on duplicate or missing .id).
+     *
+     * @throws Exception
+     */
+    public function getPppoeSecret(Mikrotik $router, string $username): ?array
+    {
+        if (!$this->connected) {
+            $this->connect($router);
+        }
+
+        return $this->findSingleRecordByUsername('/ppp/secret/print', $username, 'Secret', allowEmpty: true);
     }
 
     /**
      * Isolate / Disable PPPoE User on MikroTik
+     *
+     * @throws Exception
      */
     public function isolateUser(Mikrotik $router, string $username, ?string $isolateProfile = null): array
     {
-        try {
-            if (!$this->connected) {
-                $this->connect($router);
-            }
+        if (!$this->connected) {
+            $this->connect($router);
+        }
 
-            // Find secret
-            $secrets = $this->comm('/ppp/secret/print', ['?name' => $username]);
-            if (empty($secrets)) {
-                return ['success' => false, 'message' => "User PPPoE '{$username}' tidak ditemukan di MikroTik"];
-            }
+        $secret = $this->findSingleRecordByUsername('/ppp/secret/print', $username, 'Secret');
+        $secretId = $secret['.id'];
 
-            $secretId = $secrets[0]['.id'];
+        if ($isolateProfile) {
+            $setResponse = $this->comm('/ppp/secret/set', [
+                '.id' => $secretId,
+                'profile' => $isolateProfile,
+                'disabled' => 'no',
+            ]);
+        } else {
+            $setResponse = $this->comm('/ppp/secret/set', [
+                '.id' => $secretId,
+                'disabled' => 'yes',
+            ]);
+        }
 
-            if ($isolateProfile) {
-                // Change profile to isolate profile
-                $this->comm('/ppp/secret/set', [
-                    '.id' => $secretId,
-                    'profile' => $isolateProfile,
-                    'disabled' => 'no'
-                ]);
-            } else {
-                // Or disable secret
-                $this->comm('/ppp/secret/set', [
-                    '.id' => $secretId,
-                    'disabled' => 'yes'
-                ]);
-            }
+        $this->assertNoTrap($setResponse, "Gagal mengubah secret PPPoE '{$username}'");
 
-            // Kick active session so new policy applies immediately
-            $this->kickActiveSession($router, $username);
+        // Kick active session if online so new policy applies immediately
+        $this->kickActiveSessionIfPresent($router, $username);
 
-            // Update local records
+        if ($router->exists && \Illuminate\Support\Facades\Schema::hasTable('mikrotik_pppoe_users')) {
             MikrotikPppoeUser::where('mikrotik_id', $router->id)
                 ->where('username', $username)
                 ->update([
                     'status' => $isolateProfile ? 'isolated' : 'disabled',
-                    'is_active' => false
+                    'is_active' => false,
                 ]);
-
-            return ['success' => true, 'message' => "Pelanggan '{$username}' berhasil diisolir pada MikroTik."];
-        } catch (Exception $e) {
-            return ['success' => false, 'message' => $e->getMessage()];
         }
+
+        return ['success' => true, 'message' => "Pelanggan '{$username}' berhasil diisolir pada MikroTik."];
     }
 
     /**
      * Unisolate / Enable PPPoE User on MikroTik
+     *
+     * @throws Exception
      */
-    public function unisolateUser(Mikrotik $router, string $username, ?string $normalProfile = null): array
+    public function unisolateUser(Mikrotik $router, string $username, ?string $normalProfile = null, bool $disabled = false): array
     {
-        try {
-            if (!$this->connected) {
-                $this->connect($router);
-            }
+        if (!$this->connected) {
+            $this->connect($router);
+        }
 
-            $secrets = $this->comm('/ppp/secret/print', ['?name' => $username]);
-            if (empty($secrets)) {
-                return ['success' => false, 'message' => "User PPPoE '{$username}' tidak ditemukan di MikroTik"];
-            }
+        $secret = $this->findSingleRecordByUsername('/ppp/secret/print', $username, 'Secret');
+        $secretId = $secret['.id'];
 
-            $secretId = $secrets[0]['.id'];
-            $params = [
-                '.id' => $secretId,
-                'disabled' => 'no'
-            ];
+        $params = [
+            '.id' => $secretId,
+            'disabled' => $disabled ? 'yes' : 'no',
+        ];
 
-            if ($normalProfile) {
-                $params['profile'] = $normalProfile;
-            }
+        if ($normalProfile) {
+            $params['profile'] = $normalProfile;
+        }
 
-            $this->comm('/ppp/secret/set', $params);
+        $setResponse = $this->comm('/ppp/secret/set', $params);
+        $this->assertNoTrap($setResponse, "Gagal mengaktifkan kembali secret PPPoE '{$username}'");
 
-            // Update local records
+        if ($router->exists && \Illuminate\Support\Facades\Schema::hasTable('mikrotik_pppoe_users')) {
             MikrotikPppoeUser::where('mikrotik_id', $router->id)
                 ->where('username', $username)
-                ->update(['status' => 'enabled']);
-
-            return ['success' => true, 'message' => "Pelanggan '{$username}' berhasil diaktifkan kembali pada MikroTik."];
-        } catch (Exception $e) {
-            return ['success' => false, 'message' => $e->getMessage()];
+                ->update(['status' => $disabled ? 'disabled' : 'enabled']);
         }
+
+        return ['success' => true, 'message' => "Pelanggan '{$username}' berhasil diaktifkan kembali pada MikroTik."];
     }
 
     /**
-     * Kick active PPPoE session
+     * Kick active PPPoE session (strict: requires exactly 1 matching active session)
+     *
+     * @throws Exception
      */
     public function kickActiveSession(Mikrotik $router, string $username): bool
     {
-        try {
-            if (!$this->connected) {
-                $this->connect($router);
-            }
+        if (!$this->connected) {
+            $this->connect($router);
+        }
 
-            $actives = $this->comm('/ppp/active/print', ['?name' => $username]);
-            foreach ($actives as $active) {
-                if (isset($active['.id'])) {
-                    $this->comm('/ppp/active/remove', ['.id' => $active['.id']]);
-                }
-            }
-            return true;
-        } catch (Exception $e) {
+        $active = $this->findSingleRecordByUsername('/ppp/active/print', $username, 'Sesi aktif');
+        $removeResponse = $this->comm('/ppp/active/remove', ['.id' => $active['.id']]);
+        $this->assertNoTrap($removeResponse, "Gagal memutus sesi aktif PPPoE '{$username}'");
+
+        return true;
+    }
+
+    /**
+     * Kick active PPPoE session when user is currently online; still validates exact uniqueness if present.
+     *
+     * @throws Exception
+     */
+    public function kickActiveSessionIfPresent(Mikrotik $router, string $username): bool
+    {
+        if (!$this->connected) {
+            $this->connect($router);
+        }
+
+        $active = $this->findSingleRecordByUsername('/ppp/active/print', $username, 'Sesi aktif', allowEmpty: true);
+        if ($active === null) {
             return false;
+        }
+
+        $removeResponse = $this->comm('/ppp/active/remove', ['.id' => $active['.id']]);
+        $this->assertNoTrap($removeResponse, "Gagal memutus sesi aktif PPPoE '{$username}'");
+
+        return true;
+    }
+
+    /**
+     * Find single PPPoE record by exact username and verify `.id` presence.
+     *
+     * @throws Exception
+     */
+    protected function findSingleRecordByUsername(string $command, string $username, string $entityLabel, bool $allowEmpty = false): ?array
+    {
+        $rows = $this->comm($command, ['?name' => $username]);
+        $this->assertNoTrap($rows, "Gagal mencari {$entityLabel} PPPoE '{$username}'");
+
+        $matches = array_values(array_filter(
+            $rows,
+            fn ($row) => is_array($row) && array_key_exists('name', $row) && $row['name'] === $username
+        ));
+
+        if (count($matches) === 0) {
+            if ($allowEmpty) {
+                return null;
+            }
+            throw new Exception("{$entityLabel} PPPoE '{$username}' tidak ditemukan di MikroTik.");
+        }
+
+        if (count($matches) > 1) {
+            throw new Exception("Ditemukan " . count($matches) . " {$entityLabel} PPPoE dengan username '{$username}'; operasi dibatalkan.");
+        }
+
+        $record = $matches[0];
+        if (empty($record['.id'])) {
+            throw new Exception("{$entityLabel} PPPoE '{$username}' tidak memiliki '.id' yang valid; operasi dibatalkan.");
+        }
+
+        return $record;
+    }
+
+    /**
+     * Abort if RouterOS API returned any !trap sentence.
+     *
+     * @throws Exception
+     */
+    protected function assertNoTrap(array $response, string $contextMessage): void
+    {
+        foreach ($response as $row) {
+            if (is_array($row) && !empty($row['!trap'])) {
+                $detail = $row['message'] ?? 'Unknown RouterOS trap';
+                throw new Exception("{$contextMessage}: {$detail}");
+            }
         }
     }
 
@@ -329,6 +493,10 @@ class MikrotikService
         ]);
         $response = $this->read();
 
+        if (!$this->lastReadReceivedDone) {
+            return false;
+        }
+
         $hasTrap = false;
         foreach ($response as $row) {
             if (isset($row['!trap'])) {
@@ -344,6 +512,9 @@ class MikrotikService
         // Fallback for old RouterOS challenge flow
         $this->write('/login');
         $challenge = $this->read();
+        if (!$this->lastReadReceivedDone) {
+            return false;
+        }
         $token = null;
 
         foreach ($challenge as $row) {
@@ -364,6 +535,9 @@ class MikrotikService
         ]);
 
         $response = $this->read();
+        if (!$this->lastReadReceivedDone) {
+            return false;
+        }
         foreach ($response as $row) {
             if (isset($row['!trap'])) {
                 return false;
@@ -381,11 +555,18 @@ class MikrotikService
         }
         if (is_array($param2)) {
             foreach ($param2 as $k => $v) {
-                $this->sendWord('=' . $k . '=' . $v);
+                $key = (string) $k;
+                if (is_int($k) && str_starts_with((string) $v, '?')) {
+                    $this->sendWord((string) $v);
+                } elseif (str_starts_with($key, '?')) {
+                    $this->sendWord($key . '=' . $v);
+                } else {
+                    $this->sendWord('=' . $key . '=' . $v);
+                }
             }
             $this->sendWord('');
         } elseif ($param2 === true) {
-             $this->sendWord('');
+            $this->sendWord('');
         }
     }
 
@@ -413,6 +594,7 @@ class MikrotikService
     {
         $response = [];
         $current = null;
+        $this->lastReadReceivedDone = false;
 
         while (true) {
             $line = $this->readWord();
@@ -429,6 +611,7 @@ class MikrotikService
             }
 
             if ($line === '!done') {
+                $this->lastReadReceivedDone = true;
                 if (is_array($current) && !empty($current)) {
                     $response[] = $current;
                 }

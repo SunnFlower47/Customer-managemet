@@ -1285,7 +1285,7 @@
                     <div class="flex flex-wrap gap-2">
                         <form action="{{ route('settings.genieacs.test') }}" method="POST">
                             @csrf
-                            <button type="submit" class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold transition">
+                            <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">
                                 <i class="fas fa-plug mr-1.5"></i>Test Koneksi GenieACS
                             </button>
                         </form>
@@ -1375,7 +1375,7 @@
                     </div>
 
                     <div class="flex justify-end">
-                        <button type="submit" class="bg-gradient-to-r from-teal-600 to-teal-700 text-white px-6 py-3 rounded-xl text-sm font-semibold hover:shadow-lg transition">
+                        <button type="submit" class="bg-gradient-to-r from-emerald-600 to-emerald-700 text-white px-6 py-3 rounded-xl text-sm font-semibold hover:shadow-lg transition">
                             <i class="fas fa-save mr-2"></i>Simpan Pengaturan GenieACS
                         </button>
                     </div>

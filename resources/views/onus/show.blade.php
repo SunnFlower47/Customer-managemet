@@ -287,10 +287,10 @@ $pelangganSearchOptionsModal = $pelanggans->map(function ($pelanggan) {
                         <p class="text-xs text-gray-500">Kontrol WiFi, perangkat terkoneksi, dan TR-069 melalui GenieACS.</p>
                     </div>
                     <div class="flex flex-wrap border border-gray-200 rounded-xl overflow-hidden text-xs font-semibold">
-                        <button type="button" class="px-4 py-2" :class="{ 'bg-teal-600 text-white': activeTab === 'wifi', 'text-gray-500 hover:bg-gray-50': activeTab !== 'wifi' }" @click="activeTab = 'wifi'; window.location.hash = 'wifi'">
+                        <button type="button" class="px-4 py-2" :class="{ 'bg-blue-600 text-white': activeTab === 'wifi', 'text-gray-500 hover:bg-gray-50': activeTab !== 'wifi' }" @click="activeTab = 'wifi'; window.location.hash = 'wifi'">
                             <i class="fas fa-wifi mr-1.5"></i>WiFi &amp; Client
                         </button>
-                        <button type="button" class="px-4 py-2 border-l border-gray-200" :class="{ 'bg-teal-600 text-white': activeTab === 'tr069', 'text-gray-500 hover:bg-gray-50': activeTab !== 'tr069' }" @click="activeTab = 'tr069'; window.location.hash = 'tr069'">
+                        <button type="button" class="px-4 py-2 border-l border-gray-200" :class="{ 'bg-blue-600 text-white': activeTab === 'tr069', 'text-gray-500 hover:bg-gray-50': activeTab !== 'tr069' }" @click="activeTab = 'tr069'; window.location.hash = 'tr069'">
                             <i class="fas fa-satellite-dish mr-1.5"></i>TR-069 / Remote
                         </button>
                         <button type="button" class="px-4 py-2 border-l border-gray-200" :class="{ 'bg-blue-600 text-white': activeTab === 'service', 'text-gray-500 hover:bg-gray-50': activeTab !== 'service' }" @click="activeTab = 'service'; window.location.hash = 'service'">
@@ -490,7 +490,7 @@ $pelangganSearchOptionsModal = $pelanggans->map(function ($pelanggan) {
                                         </label>
                                         <div class="flex justify-end gap-2">
                                             <button type="button" @click="editingWlan = null" class="px-3 py-1.5 rounded-lg border border-gray-200 text-xs text-gray-600">Batal</button>
-                                            <button type="submit" class="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold">
+                                            <button type="submit" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">
                                                 <i class="fas fa-paper-plane mr-1"></i>Kirim ke ONT
                                             </button>
                                         </div>

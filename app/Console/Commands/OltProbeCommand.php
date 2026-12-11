@@ -67,12 +67,30 @@ class OltProbeCommand extends Command
             'detected_profile' => null,
         ];
 
-        $secrets = array_filter([
+        $secrets = array_values(array_filter([
             $olt->ip_address,
             $olt->snmp_community,
             $olt->username,
             $olt->decrypted_password,
-        ], fn ($v) => is_string($v) && $v !== '');
+        ], fn ($v) => is_string($v) && $v !== ''));
+
+        $onus = $olt->onus()->with('pelanggan')->get(['id', 'olt_id', 'pelanggan_id', 'nama', 'description', 'serial_number', 'mac_address']);
+        $piiLiterals = [];
+        $fallbackIdentifiers = [];
+        foreach ($onus as $onu) {
+            foreach ([$onu->nama, $onu->description, $onu->pelanggan?->nama] as $freeVal) {
+                if (is_string($freeVal) && strlen(trim($freeVal)) >= 3) {
+                    $piiLiterals[] = trim($freeVal);
+                }
+            }
+            foreach ([$onu->serial_number, $onu->mac_address] as $idVal) {
+                if (is_string($idVal) && strlen(trim($idVal)) >= 6) {
+                    $fallbackIdentifiers[] = trim($idVal);
+                }
+            }
+        }
+        $piiLiterals = array_values(array_unique($piiLiterals));
+        $fallbackIdentifiers = array_values(array_unique($fallbackIdentifiers));
 
         $probeFacts = [];
 
@@ -91,10 +109,10 @@ class OltProbeCommand extends Command
 
             $report['mib_ii'] = [
                 'success' => true,
-                'sysDescr' => self::maskSensitiveText($sysDescr, $secrets),
-                'sysObjectID' => self::maskSensitiveText($sysObjectId, $secrets),
-                'sysUpTime' => self::maskSensitiveText($sysUpTime, $secrets),
-                'sysName' => self::maskSensitiveText($sysName, $secrets),
+                'sysDescr' => self::maskSensitiveText($sysDescr, $secrets, $piiLiterals, false, $fallbackIdentifiers),
+                'sysObjectID' => self::maskSensitiveText($sysObjectId, $secrets, $piiLiterals, false, $fallbackIdentifiers),
+                'sysUpTime' => self::maskSensitiveText($sysUpTime, $secrets, $piiLiterals, false, $fallbackIdentifiers),
+                'sysName' => self::maskSensitiveText($sysName, $secrets, $piiLiterals, false, $fallbackIdentifiers),
             ];
 
             // Test IF-MIB
@@ -103,7 +121,7 @@ class OltProbeCommand extends Command
             $report['if_mib'] = [
                 'interface_count' => count($ifDescrs),
                 'sample_ifDescr' => array_slice(
-                    array_map(fn ($v) => self::maskSensitiveText((string) $v, $secrets), $ifDescrs),
+                    array_map(fn ($v) => self::maskSensitiveText((string) $v, $secrets, $piiLiterals, true, $fallbackIdentifiers), $ifDescrs),
                     0,
                     10,
                     true
@@ -113,7 +131,7 @@ class OltProbeCommand extends Command
         } catch (Throwable $e) {
             $report['mib_ii'] = [
                 'success' => false,
-                'error' => self::maskSensitiveText($e->getMessage(), $secrets),
+                'error' => self::maskSensitiveText($e->getMessage(), $secrets, $piiLiterals, false, $fallbackIdentifiers),
             ];
         }
 
@@ -123,7 +141,7 @@ class OltProbeCommand extends Command
                 $walkRows = $snmp->walk($olt, (string) $walkOid, $maxOids, $delayMs);
                 $maskedRows = [];
                 foreach ($walkRows as $oidKey => $val) {
-                    $maskedRows[(string) $oidKey] = self::maskSensitiveText((string) $val, $secrets);
+                    $maskedRows[(string) $oidKey] = self::maskSensitiveText((string) $val, $secrets, $piiLiterals, true, $fallbackIdentifiers);
                 }
 
                 $report['walk'] = [
@@ -135,7 +153,7 @@ class OltProbeCommand extends Command
             } catch (Throwable $e) {
                 $report['walk'] = [
                     'base_oid' => (string) $walkOid,
-                    'error' => self::maskSensitiveText($e->getMessage(), $secrets),
+                    'error' => self::maskSensitiveText($e->getMessage(), $secrets, $piiLiterals, false, $fallbackIdentifiers),
                 ];
             }
         }
@@ -150,12 +168,12 @@ class OltProbeCommand extends Command
 
                 $report['cli_cmd'] = [
                     'command' => trim((string) $cmd),
-                    'output' => self::maskSensitiveText($rawCli, $secrets),
+                    'output' => self::maskSensitiveText($rawCli, $secrets, $piiLiterals, false, $fallbackIdentifiers),
                 ];
             } catch (Throwable $e) {
                 $report['cli_cmd'] = [
                     'command' => trim((string) $cmd),
-                    'error' => self::maskSensitiveText($e->getMessage(), $secrets),
+                    'error' => self::maskSensitiveText($e->getMessage(), $secrets, $piiLiterals, false, $fallbackIdentifiers),
                 ];
             }
         }
@@ -196,8 +214,12 @@ class OltProbeCommand extends Command
 
     public function isReadOnlyCommand(string $command): bool
     {
+        if (preg_match('/[\r\n\x00]/', $command)) {
+            return false;
+        }
+
         $trimmed = trim($command);
-        if ($trimmed === '' || preg_match('/[\r\n\x00;|&`><$\\\\]/', $trimmed)) {
+        if ($trimmed === '' || preg_match('/[;|&`><$\\\\]/', $trimmed)) {
             return false;
         }
 
@@ -225,38 +247,129 @@ class OltProbeCommand extends Command
 
     /**
      * @param list<string> $secrets
+     * @param list<string> $piiLiterals
+     * @param list<string> $fallbackIdentifiers
      */
-    public static function maskSensitiveText(string $text, array $secrets = []): string
-    {
+    public static function maskSensitiveText(
+        string $text,
+        array $secrets = [],
+        array $piiLiterals = [],
+        bool $maskFreeTextWalk = false,
+        array $fallbackIdentifiers = []
+    ): string {
         $masked = $text;
 
         foreach ($secrets as $secret) {
             if ($secret !== '' && strlen($secret) >= 3) {
                 $replacement = filter_var($secret, FILTER_VALIDATE_IP) ? self::maskIp($secret) : '[REDACTED]';
-                $masked = str_replace($secret, $replacement, $masked);
+                $masked = str_ireplace($secret, $replacement, $masked);
             }
         }
 
-        // Mask any remaining IPv4 addresses
+        foreach ($piiLiterals as $pii) {
+            if ($pii !== '' && strlen($pii) >= 3) {
+                $masked = str_ireplace($pii, '[REDACTED_TEXT]', $masked);
+            }
+        }
+
+        // Mask explicit credential / SNMP community fields (preserve label, mask value)
+        $masked = (string) preg_replace(
+            '/\b((?:snmp[-_ ]?)?community|password|passwd|pwd|secret|token|auth[-_ ]?key|priv[-_ ]?key)(\s*[:=]\s*|\s+)("[^"\r\n]*"|\'[^\'\r\n]*\'|\S+)/i',
+            '$1$2[REDACTED]',
+            $masked
+        );
+
+        // Mask quoted ONU free-text description/name fields (preserve label, mask value)
+        $masked = (string) preg_replace(
+            '/\b((?:onu[-_ ]?)?(?:description|desc|name|alias|customer|pelanggan|alamat|remark|note|user[-_ ]?info))(\s*[:=]?\s*)(?:"[^"\r\n]*"|\'[^\'\r\n]*\')/i',
+            '$1$2[REDACTED_TEXT]',
+            $masked
+        );
+
+        // Mask colon/equals/eol free-text ONU description/name fields (preserve label, mask value)
+        $masked = (string) preg_replace(
+            '/\b((?:onu[-_ ]?)?(?:description|desc|name|alias|customer|pelanggan|alamat|remark|note|user[-_ ]?info))(\s*[:=]\s*|\s+)(?!\[REDACTED)[^\r\n]+/im',
+            '$1$2[REDACTED_TEXT]',
+            $masked
+        );
+
+        // Mask quoted customer free-text in CLI / SNMP strings (e.g. onu 1 "Budi Santoso Jl Merdeka")
+        $masked = (string) preg_replace(
+            '/"[^"\r\n]*\s+[^"\r\n]*"/',
+            '"[REDACTED_TEXT]"',
+            $masked
+        );
+
+        // Mask MAC addresses (colon/hyphen and Cisco dotted) BEFORE IPv6 checks
+        $masked = (string) preg_replace_callback(
+            '/\b(?:[0-9A-Fa-f]{2}[:-]){5}([0-9A-Fa-f]{2})\b/',
+            fn ($m) => "xx:xx:xx:xx:xx:{$m[1]}",
+            $masked
+        );
+        $masked = (string) preg_replace_callback(
+            '/\b[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}\.([0-9A-Fa-f]{4})\b/',
+            fn ($m) => "xxxx.xxxx.{$m[1]}",
+            $masked
+        );
+
+        // Mask any remaining IPv4 and IPv6 addresses
         $masked = (string) preg_replace_callback(
             '/\b(\d{1,3}\.\d{1,3}\.\d{1,3}\.(\d{1,3}))\b/',
             fn ($m) => "xxx.xxx.xxx.{$m[2]}",
             $masked
         );
+        $masked = (string) preg_replace(
+            '/(?<![0-9A-Fa-f:])(?:(?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}|(?:[0-9A-Fa-f]{1,4}:){1,6}:[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{1,4})*)/',
+            '[MASKED_IP]',
+            $masked
+        );
 
-        // Mask common vendor ONU serial numbers (4 alpha prefix + 8 hex/alnum chars, e.g. ZTEGC8A57F6B / HWTC12345678)
+        // Mask common vendor ONU serial numbers (4 alpha prefix + 8 hex, 16-hex GPON SN, or labeled SN)
         $masked = (string) preg_replace_callback(
-            '/\b([A-Z]{4})([A-F0-9]{4})([A-F0-9]{4})\b/',
+            '/\b([A-Za-z]{4})([A-Fa-f0-9]{4})([A-Fa-f0-9]{4})\b/',
             fn ($m) => "{$m[1]}****{$m[3]}",
             $masked
         );
-
-        // Mask MAC addresses partially
         $masked = (string) preg_replace_callback(
-            '/\b([0-9A-Fa-f]{2}[:-]){2}[0-9A-Fa-f]{2}[:-][0-9A-Fa-f]{2}[:-][0-9A-Fa-f]{2}[:-]([0-9A-Fa-f]{2})\b/',
-            fn ($m) => "xx:xx:xx:xx:xx:{$m[2]}",
+            '/\b[A-Fa-f0-9]{12}([A-Fa-f0-9]{4})\b/',
+            fn ($m) => "********{$m[1]}",
             $masked
         );
+        $masked = (string) preg_replace(
+            '/\b(sn|serial(?:[-_ ]?number)?)(\s*[:=]\s*|\s+)(?![A-Za-z]{4}\*{4})(?!\[REDACTED)(\S{5,})/i',
+            '$1$2[REDACTED_SN]',
+            $masked
+        );
+
+        // Mask any leftover non-standard DB ONU serial/MAC identifiers
+        foreach ($fallbackIdentifiers as $identifier) {
+            if ($identifier !== '') {
+                $masked = str_ireplace($identifier, '[REDACTED_ID]', $masked);
+            }
+        }
+
+        // For SNMP walk / IF-MIB description rows, mask arbitrary unlabelled multi-word free text (e.g. customer names/addresses)
+        if ($maskFreeTextWalk) {
+            $trimmed = trim($masked);
+            $hasMaskedTokens = str_contains($trimmed, '[REDACTED') || str_contains($trimmed, '****') || str_contains($trimmed, 'xx:xx:xx:') || str_contains($trimmed, 'xxx.xxx.xxx.');
+            if (
+                !$hasMaskedTokens
+                && !is_numeric($trimmed)
+                && !preg_match('/^\.?[0-9]+(?:\.[0-9]+)+$/', $trimmed)
+                && preg_match('/\p{L}{2,}.*\s+\p{L}{2,}/u', $trimmed)
+            ) {
+                return '[REDACTED_TEXT]';
+            }
+
+            if ($hasMaskedTokens) {
+                // Also scrub any unlabelled multi-word prose sitting alongside masked SN/MAC/IP on the same row
+                $masked = (string) preg_replace(
+                    '/\b(?!(?:MAC|SN|IP|xx|xxx)\b)[A-Za-z]{2,}(?:\s+(?!(?:MAC|SN|IP|xx:|xxx\.|\[REDACTED|\S*\*{4}))[A-Za-z0-9.,-]{2,})+\b/',
+                    '[REDACTED_TEXT]',
+                    $masked
+                );
+            }
+        }
 
         return $masked;
     }

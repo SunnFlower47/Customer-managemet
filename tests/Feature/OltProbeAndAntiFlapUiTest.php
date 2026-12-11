@@ -34,7 +34,25 @@ class OltProbeAndAntiFlapUiTest extends TestCase
         $telnetMock->shouldNotReceive('execute');
         $this->app->instance(TelnetClientInterface::class, $telnetMock);
 
-        foreach (['reboot', 'configure terminal', 'show version; reload', 'delete onu 1', 'write memory'] as $badCmd) {
+        $badCommands = [
+            'reboot',
+            'configure terminal',
+            'ping 8.8.8.8',
+            'enable',
+            'show',
+            'display',
+            'show version; reload',
+            'show version && reboot',
+            'show version || write memory',
+            "show version\nconfigure terminal",
+            "show version\rreload",
+            'show `whoami`',
+            'show $(id)',
+            'delete onu 1',
+            'write memory',
+        ];
+
+        foreach ($badCommands as $badCmd) {
             $this->artisan('olt:probe', [
                 'olt' => $olt->kode_olt,
                 '--cmd' => $badCmd,
@@ -56,6 +74,18 @@ class OltProbeAndAntiFlapUiTest extends TestCase
             'connection_type' => 'snmp',
         ]);
 
+        Onu::create([
+            'olt_id' => $olt->id,
+            'serial_number' => 'HWTC99887766',
+            'mac_address' => 'AA-BB-CC-DD-EE-FF',
+            'nama' => 'Warung Kopi Nusantara',
+            'description' => 'Rumah Pak Hendra Jl Veteran 45',
+            'card' => 1,
+            'port' => 1,
+            'onu_id' => 1,
+            'status' => 'online',
+        ]);
+
         $fakeSnmp = new FakeSnmpClient();
         $fakeSnmp->scalars = [
             '1.3.6.1.2.1.1.1.0' => 'DEMO-FAKE-OLT at 192.168.88.10 comm super_secret_comm SN ZTEGC8A57F6B',
@@ -68,6 +98,8 @@ class OltProbeAndAntiFlapUiTest extends TestCase
             '1.3.6.1.2.1.2.2.1.8' => ['1.3.6.1.2.1.2.2.1.8.1' => 1],
             '1.3.6.1.4.1.999999.1' => [
                 '1.3.6.1.4.1.999999.1.1.1.1.1.1' => 'ZTEGC8A57F6B MAC 00:11:22:33:44:55',
+                '1.3.6.1.4.1.999999.1.1.9.1.1.1' => 'Toko Sembako Mandiri Blok B3',
+                '1.3.6.1.4.1.999999.1.1.9.1.1.2' => 'aabb.ccdd.eeff',
             ],
         ];
         $this->app->instance(SnmpClientInterface::class, $fakeSnmp);
@@ -76,7 +108,15 @@ class OltProbeAndAntiFlapUiTest extends TestCase
         $telnetMock->shouldReceive('execute')
             ->once()
             ->with(Mockery::any(), 'show version')
-            ->andReturn('DemoOS Version v1.4 IP 192.168.88.10');
+            ->andReturn(implode("\n", [
+                'DemoOS Version v1.4 IP 192.168.88.10',
+                'snmp-server community comm_rahasia_ro',
+                'password super_password_99',
+                'Name: Budi Santoso Cibatu',
+                'Description: Rumah Ibu Siti Jl Merdeka 10',
+                'onu 1/1/1:1 "Pelanggan Khusus Rahasia" sn HWTC99887766 mac AA-BB-CC-DD-EE-FF',
+                'Warung Kopi Nusantara / Rumah Pak Hendra Jl Veteran 45',
+            ]));
         $this->app->instance(TelnetClientInterface::class, $telnetMock);
 
         $this->artisan('olt:probe', [
@@ -90,11 +130,31 @@ class OltProbeAndAntiFlapUiTest extends TestCase
         $this->assertCount(1, $files);
 
         $content = Storage::disk('local')->get($files[0]);
-        $this->assertStringNotContainsString('192.168.88.10', $content);
-        $this->assertStringNotContainsString('super_secret_comm', $content);
-        $this->assertStringNotContainsString('ZTEGC8A57F6B', $content);
+        foreach ([
+            '192.168.88.10',
+            'super_secret_comm',
+            'comm_rahasia_ro',
+            'pass_rahasia',
+            'super_password_99',
+            'ZTEGC8A57F6B',
+            'HWTC99887766',
+            '00:11:22:33:44:55',
+            'AA-BB-CC-DD-EE-FF',
+            'aabb.ccdd.eeff',
+            'Budi Santoso Cibatu',
+            'Rumah Ibu Siti Jl Merdeka 10',
+            'Pelanggan Khusus Rahasia',
+            'Toko Sembako Mandiri Blok B3',
+            'Warung Kopi Nusantara',
+            'Rumah Pak Hendra Jl Veteran 45',
+        ] as $leaked) {
+            $this->assertStringNotContainsString($leaked, $content);
+        }
         $this->assertStringContainsString('xxx.xxx.xxx.10', $content);
         $this->assertStringContainsString('ZTEG****7F6B', $content);
+        $this->assertStringContainsString('xx:xx:xx:xx:xx:55', $content);
+        $this->assertStringContainsString('Name: [REDACTED_TEXT]', $content);
+        $this->assertStringContainsString('Description: [REDACTED_TEXT]', $content);
         $this->assertStringContainsString('[REDACTED]', $content);
     }
 
@@ -214,5 +274,58 @@ class OltProbeAndAntiFlapUiTest extends TestCase
         $resOnu = $this->actingAs($admin)->get(route('onus.show', $onu));
         $resOnu->assertStatus(200);
         $resOnu->assertSee('Tidak didukung perangkat ini');
+    }
+
+    public function test_olt_auto_sync_enabled_is_respected_by_commands_and_schedule(): void
+    {
+        $olt = Olt::create([
+            'kode_olt' => 'OLT-SYNC-TOGGLE',
+            'nama' => 'OLT Toggle',
+            'ip_address' => '10.90.1.5',
+            'connection_type' => 'snmp',
+            'is_active' => true,
+        ]);
+
+        config(['olt.auto_sync_enabled' => false]);
+
+        $realtimeMock = Mockery::mock(\App\Services\OltRealtimeMonitoringService::class);
+        $realtimeMock->shouldNotReceive('monitorAllOlts');
+        $this->app->instance(\App\Services\OltRealtimeMonitoringService::class, $realtimeMock);
+
+        $syncMock = Mockery::mock(\App\Services\OltSyncService::class);
+        $syncMock->shouldNotReceive('sync');
+        $this->app->instance(\App\Services\OltSyncService::class, $syncMock);
+
+        $this->artisan('olts:monitor')->assertExitCode(0);
+        $this->artisan('olts:sync')->assertExitCode(0);
+        $this->artisan('olts:check-unregistered')->assertExitCode(0);
+
+        $schedule = app(\Illuminate\Console\Scheduling\Schedule::class);
+        $oltScheduled = collect($schedule->events())->filter(function ($event) {
+            return str_contains((string) $event->command, 'olts:monitor')
+                || str_contains((string) $event->command, 'olts:sync');
+        });
+        $this->assertCount(2, $oltScheduled);
+        foreach ($oltScheduled as $event) {
+            $this->assertFalse($event->filtersPass($this->app));
+        }
+
+        // When enabled, commands invoke services normally and schedule filters pass
+        config(['olt.auto_sync_enabled' => true]);
+        foreach ($oltScheduled as $event) {
+            $this->assertTrue($event->filtersPass($this->app));
+        }
+
+        $realtimeEnabled = Mockery::mock(\App\Services\OltRealtimeMonitoringService::class);
+        $realtimeEnabled->shouldReceive('monitorAllOlts')->once();
+        $this->app->instance(\App\Services\OltRealtimeMonitoringService::class, $realtimeEnabled);
+
+        $syncLog = new \App\Models\OltSyncLog(['status' => 'completed', 'new_onus' => 0, 'updated_onus' => 0]);
+        $syncEnabled = Mockery::mock(\App\Services\OltSyncService::class);
+        $syncEnabled->shouldReceive('sync')->once()->with(Mockery::on(fn ($m) => $m->id === $olt->id))->andReturn($syncLog);
+        $this->app->instance(\App\Services\OltSyncService::class, $syncEnabled);
+
+        $this->artisan('olts:monitor')->assertExitCode(0);
+        $this->artisan('olts:sync')->assertExitCode(0);
     }
 }

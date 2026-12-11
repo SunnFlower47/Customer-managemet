@@ -33,6 +33,18 @@ class OltProfileRegistryAndValidatorTest extends TestCase
             $profiles = $registry->all(includeFake: true);
             $this->assertFalse($profiles->contains(fn ($p) => $p->id === 'demo_fake' || $p->isFake));
 
+            $demoOlt = new Olt([
+                'kode_olt' => 'OLT-PROD-FAKE',
+                'nama' => 'OLT Prod Fake Check',
+                'ip_address' => '10.20.30.50',
+                'vendor' => 'DEMO',
+                'model' => 'FAKE-OLT-1',
+                'connection_type' => 'snmp',
+            ]);
+            config(['olt.load_fake_profiles' => true]);
+            $this->assertNull($registry->resolve($demoOlt));
+            $this->assertInstanceOf(GenericSnmpDriver::class, OltDriverFactory::create($demoOlt, [], false));
+
             $this->expectException(ProfileErrorException::class);
             $registry->findById('demo_fake', includeFake: true);
         } finally {

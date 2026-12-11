@@ -23,29 +23,26 @@ Schedule::command('bills:generate-monthly')
     ->monthlyOn(1, '09:00')
     ->description('Generate monthly bills for all active customers (backup method)');
 
-// OLT Monitoring - Monitor all OLTs based on configured interval
-if (env('OLT_AUTO_SYNC_ENABLED', true)) {
-    Schedule::command('olts:monitor')
-        ->everyMinute()
-        ->withoutOverlapping()
-        ->description('Monitor all OLT devices status');
-}
+// OLT Monitoring - Monitor all OLT devices only when OLT_AUTO_SYNC_ENABLED=true
+Schedule::command('olts:monitor')
+    ->everyMinute()
+    ->withoutOverlapping()
+    ->when(fn () => (bool) config('olt.auto_sync_enabled', false))
+    ->description('Monitor all OLT devices status');
 
 // OLT Sync - Sync database every 5 minutes (batch per OLT + withoutOverlapping)
-if (env('OLT_AUTO_SYNC_ENABLED', true)) {
-    Schedule::command('olts:sync')
-        ->everyFiveMinutes()
-        ->withoutOverlapping()
-        ->description('Sync OLT database with devices');
-}
+Schedule::command('olts:sync')
+    ->everyFiveMinutes()
+    ->withoutOverlapping()
+    ->when(fn () => (bool) config('olt.auto_sync_enabled', false))
+    ->description('Sync OLT database with devices');
 
 // Check unregistered ONUs every 10 minutes
-if (env('OLT_AUTO_SYNC_ENABLED', true)) {
-    Schedule::command('olts:check-unregistered')
-        ->everyTenMinutes()
-        ->withoutOverlapping()
-        ->description('Check and auto-discover unregistered ONUs');
-}
+Schedule::command('olts:check-unregistered')
+    ->everyTenMinutes()
+    ->withoutOverlapping()
+    ->when(fn () => (bool) config('olt.auto_sync_enabled', false))
+    ->description('Check and auto-discover unregistered ONUs');
 
 // MikroTik Sync - Sync PPPoE users every 10 minutes
 Schedule::command('mikrotik:sync')

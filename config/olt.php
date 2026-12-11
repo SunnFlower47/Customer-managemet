@@ -38,6 +38,9 @@ return [
     // Legacy hardcoded drivers (deprecated) are only used if no profile matches AND flag is true
     'legacy_drivers_enabled' => (bool) env('OLT_LEGACY_DRIVERS_ENABLED', false),
 
+    // Background polling / sync / auto-discovery must be explicitly enabled
+    'auto_sync_enabled' => (bool) env('OLT_AUTO_SYNC_ENABLED', false),
+
     /*
     |--------------------------------------------------------------------------
     | Transport Settings

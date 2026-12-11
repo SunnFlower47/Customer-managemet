@@ -17,7 +17,7 @@ Pembaruan utama:
    - Deteksi host aktif otomatis (`request()->getHost()`), sehingga server yang sedang dibuka otomatis ditandai aktif dan mengarah ke `route('login')`, sedangkan server satunya mengarah ke `https://<domain>/login`. Saat diakses dari `localhost`/`127.0.0.1`, tersedia pula tautan cepat login lokal.
    - Guard pra-migrasi untuk pembacaan `CompanyProfile`, `Pelanggan`, dan `Paket` agar halaman publik tidak crash ketika tabel belum dimigrasi.
 2. **Welcome Page (`welcome.blade.php`):**
-   - Tampilan 1 layar minimalis (portal launcher di tengah layar, tanpa section marketing/statistik yang ramai): header ringkas dengan indikator host aktif, kartu bersih berisi 2 baris pilihan server (**Server 1 — `andrinet.id`** & **Server 2 — `serverbaruandri.online`**) yang langsung menuju halaman login masing-masing, plus tautan cepat login lokal saat diakses di `localhost`.
+   - Layout split-hero 2 kolom yang seimbang & modern: kolom kiri menampilkan identitas brand, status sistem, dan 3 kartu statistik ringkas; kolom kanan menampilkan kartu elevasi pilihan login **Server 1 (`andrinet.id`)** dan **Server 2 (`serverbaruandri.online`)** lengkap dengan indikator server aktif dan tautan cepat login lokal saat diakses di `localhost`; diikuti 1 baris ringkas 4 kapabilitas inti dan footer bersih.
 3. **Login Page (`auth/login.blade.php`):**
    - Panel kiri menampilkan status server aktif dan highlight fitur keamanan.
    - Panel form dilengkapi **Server Portal Switcher** 1-klik (`Server 1 • andrinet.id` ↔ `Server 2 • serverbaruandri.online`) untuk mencegah salah login domain, toggle lihat password, pesan status/error yang jelas, serta tombol submit dengan loading spinner.

@@ -38,7 +38,7 @@
             <p class="text-xs text-gray-500">
                 <strong>SNMPv1:</strong> Versi awal, sederhana, pakai community string (mirip password).<br>
                 <strong>SNMPv2c:</strong> Versi paling umum, lebih baik dari v1, masih pakai community string. <span class="text-green-600 font-semibold">✅ Recommended untuk OLT modern.</span><br>
-                <strong>SNMPv3:</strong> Versi paling aman, pakai username/password + enkripsi. (Masih dalam pengembangan - akan fallback ke v2c)
+                <strong>SNMPv3:</strong> Versi paling aman, pakai username/password + enkripsi (hanya jalan bila ekstensi PHP SNMP mendukung SNMPv3, tanpa downgrade diam-diam ke v2c).
             </p>
         </div>
     </div>

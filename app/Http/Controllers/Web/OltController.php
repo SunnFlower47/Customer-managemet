@@ -170,7 +170,9 @@ class OltController extends BaseController
             $monitoringData = $this->monitoringService->monitor($olt, true);
         }
 
-        return view('olts.show', compact('olt', 'monitoringData'));
+        $capabilities = OltDriverFactory::capabilitiesFor($olt);
+
+        return view('olts.show', compact('olt', 'monitoringData', 'capabilities'));
     }
 
     /**

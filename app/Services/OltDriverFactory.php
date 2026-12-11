@@ -2,85 +2,147 @@
 
 namespace App\Services;
 
-use App\Models\Olt;
+use App\Contracts\Olt\SnmpClientInterface;
 use App\Contracts\OltDriverInterface;
+use App\DataTransferObjects\Olt\DriverCapabilities;
+use App\Drivers\GenericSnmpDriver;
+use App\Drivers\LegacyOltDriverAdapter;
+use App\Drivers\MockOltDriver;
+use App\Drivers\ProfileDrivenCliDriver;
+use App\Drivers\ProfileDrivenSnmpDriver;
 use App\Drivers\ZteC300Driver;
 use App\Drivers\ZteC320Driver;
-use App\Drivers\GenericSnmpDriver;
-use App\Drivers\MockOltDriver;
-use Exception;
+use App\Exceptions\Olt\ProfileErrorException;
+use App\Exceptions\Olt\UnsupportedOperationException;
+use App\Models\Olt;
+use App\Services\Olt\Profiles\OltProfileRegistry;
 
 class OltDriverFactory
 {
-    /**
-     * Create appropriate driver for OLT
-     */
-    public static function create(Olt $olt): OltDriverInterface
+    public static function create(Olt $olt, array $probeFacts = [], bool $allowNetworkAutoDetect = true): OltDriverInterface
     {
-        // Mock mode untuk testing - HANYA jika diaktifkan di config
-        $mockMode = config('olt.mock_mode', false);
-        $mockIps = config('olt.mock_ip_addresses', ['127.0.0.1', 'localhost']);
+        $mockMode = (bool) config('olt.mock_mode', false);
+        $mockIps = array_map('strtolower', (array) config('olt.mock_ip_addresses', ['127.0.0.1', 'localhost']));
+        $isMockIp = in_array(strtolower((string) $olt->ip_address), $mockIps, true);
 
-        // Gunakan mock driver jika:
-        // 1. Mock mode aktif di config, DAN
-        // 2. IP address termasuk dalam daftar mock IP
-        if ($mockMode && in_array(strtolower($olt->ip_address), array_map('strtolower', $mockIps))) {
+        if ($isMockIp) {
+            if (!$mockMode) {
+                throw new UnsupportedOperationException(
+                    "Mock mode dinonaktifkan untuk production. IP '{$olt->ip_address}' hanya untuk testing."
+                );
+            }
+
             return new MockOltDriver($olt);
         }
 
-        // Di production, jika mock mode mati tapi ada IP mock, throw exception
-        if (!$mockMode && in_array(strtolower($olt->ip_address), array_map('strtolower', $mockIps))) {
-            throw new Exception(
-                "Mock mode dinonaktifkan untuk production. " .
-                "IP address '{$olt->ip_address}' hanya untuk testing. " .
-                "Gunakan IP OLT yang sebenarnya atau aktifkan mock mode di config/olt.php untuk testing."
-            );
+        /** @var OltProfileRegistry $registry */
+        $registry = app(OltProfileRegistry::class);
+
+        // Optional SNMP auto-detect when vendor/model/firmware are missing and SNMP is enabled
+        if ($allowNetworkAutoDetect && empty($probeFacts) && in_array($olt->connection_type, ['snmp', null, ''], true) && empty($olt->vendor)) {
+            $probeFacts = self::tryAutoDetectFacts($olt);
         }
 
-        $vendor = strtoupper($olt->vendor ?? '');
-        $model = strtoupper($olt->model ?? '');
+        $profile = $registry->resolve($olt, $probeFacts);
 
-        // ZTE C300
-        if ($vendor === 'ZTE' && $model === 'C300') {
-            return new ZteC300Driver($olt);
+        if ($profile !== null) {
+            if ($profile->driverClass && class_exists($profile->driverClass)) {
+                $custom = app()->make($profile->driverClass, ['olt' => $olt, 'profile' => $profile]);
+                if (!$custom instanceof OltDriverInterface) {
+                    throw new ProfileErrorException("driver_class '{$profile->driverClass}' harus mengimplementasikan OltDriverInterface.");
+                }
+
+                return $custom;
+            }
+
+            $connType = strtolower((string) ($olt->connection_type ?? 'snmp'));
+            if (in_array($connType, ['telnet', 'ssh'], true)) {
+                return new ProfileDrivenCliDriver($olt, $profile);
+            }
+
+            return new ProfileDrivenSnmpDriver($olt, $profile);
         }
 
-        // ZTE C320
-        if ($vendor === 'ZTE' && $model === 'C320') {
-            return new ZteC320Driver($olt);
+        // Legacy fallback ONLY when explicitly opted in via compatibility flag
+        if ((bool) config('olt.legacy_drivers_enabled', false)) {
+            $vendor = strtoupper((string) ($olt->vendor ?? ''));
+            $model = strtoupper((string) ($olt->model ?? ''));
+
+            if ($vendor === 'ZTE' && $model === 'C300') {
+                return new LegacyOltDriverAdapter($olt, new ZteC300Driver($olt));
+            }
+            if ($vendor === 'ZTE' && $model === 'C320') {
+                return new LegacyOltDriverAdapter($olt, new ZteC320Driver($olt));
+            }
         }
 
-        // Generic SNMP driver untuk vendor lain
-        if ($olt->connection_type === 'snmp') {
+        // Standard vendor-neutral GenericSnmpDriver (limited IF-MIB mode)
+        $connType = strtolower((string) ($olt->connection_type ?? 'snmp'));
+        if ($connType === 'snmp' || $connType === '') {
             return new GenericSnmpDriver($olt);
         }
 
-        throw new Exception("Driver tidak ditemukan untuk vendor: {$vendor}, model: {$model}");
+        throw new ProfileErrorException(
+            "Tidak ada profil OLT terverifikasi untuk vendor '{$olt->vendor}' model '{$olt->model}' "
+            . "dengan tipe koneksi '{$olt->connection_type}'."
+        );
     }
 
-    /**
-     * Get list of supported vendors and models
-     */
+    public static function capabilitiesFor(Olt $olt): DriverCapabilities
+    {
+        try {
+            return self::create($olt, [], false)->getCapabilities();
+        } catch (\Throwable $e) {
+            return new DriverCapabilities(
+                features: [],
+                profileName: 'Tidak tersedia',
+                verified: false,
+                limited: true,
+                experimental: false
+            );
+        }
+    }
+
     public static function getSupportedVendors(): array
     {
-        return [
-            'ZTE' => [
-                'models' => ['C300', 'C320'],
-                'connection_types' => ['snmp', 'telnet'],
-            ],
-            'Huawei' => [
-                'models' => ['MA5600T', 'MA5608T'],
-                'connection_types' => ['snmp', 'telnet'],
-            ],
-            'Fiberhome' => [
-                'models' => ['AN5516', 'AN6000'],
-                'connection_types' => ['snmp'],
-            ],
-            'Generic' => [
-                'models' => ['*'],
-                'connection_types' => ['snmp'],
-            ],
+        $registry = app(OltProfileRegistry::class);
+        $vendors = [];
+
+        foreach ($registry->all() as $profile) {
+            $key = $profile->vendor;
+            if (!isset($vendors[$key])) {
+                $vendors[$key] = [
+                    'models' => [],
+                    'connection_types' => ['snmp', 'telnet'],
+                    'verified' => $profile->verified,
+                ];
+            }
+            $vendors[$key]['models'] = array_values(array_unique(array_merge($vendors[$key]['models'], $profile->models)));
+        }
+
+        $vendors['Generic'] = [
+            'models' => ['*'],
+            'connection_types' => ['snmp'],
+            'verified' => false,
         ];
+
+        return $vendors;
+    }
+
+    protected static function tryAutoDetectFacts(Olt $olt): array
+    {
+        try {
+            /** @var SnmpClientInterface $snmp */
+            $snmp = app(SnmpClientInterface::class);
+            $sysObjectId = $snmp->get($olt, (string) config('olt.standard_oids.sysObjectID', '1.3.6.1.2.1.1.2.0'));
+            $sysDescr = $snmp->get($olt, (string) config('olt.standard_oids.sysDescr', '1.3.6.1.2.1.1.1.0'));
+
+            return [
+                'sysObjectID' => is_scalar($sysObjectId) ? (string) $sysObjectId : '',
+                'sysDescr' => is_scalar($sysDescr) ? (string) $sysDescr : '',
+            ];
+        } catch (\Throwable) {
+            return [];
+        }
     }
 }
-

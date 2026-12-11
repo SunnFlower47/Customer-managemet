@@ -2,8 +2,15 @@
 
 namespace App\Providers;
 
+use App\Contracts\Olt\SnmpClientInterface;
+use App\Contracts\Olt\SshClientInterface;
+use App\Contracts\Olt\TelnetClientInterface;
 use App\Models\Odp;
 use App\Observers\OdpObserver;
+use App\Services\Olt\Profiles\OltProfileRegistry;
+use App\Services\Olt\Transports\SnmpClient;
+use App\Services\Olt\Transports\SshClient;
+use App\Services\Olt\Transports\TelnetClient;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -13,7 +20,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(SnmpClientInterface::class, SnmpClient::class);
+        $this->app->bind(TelnetClientInterface::class, TelnetClient::class);
+        $this->app->bind(SshClientInterface::class, SshClient::class);
+        $this->app->singleton(OltProfileRegistry::class);
     }
 
     /**

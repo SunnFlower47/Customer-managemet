@@ -72,6 +72,21 @@
                         <i class="fas fa-clock mr-1"></i>Terakhir: {{ $olt->last_checked_at->diffForHumans() }}
                     </span>
                     @endif
+                    @if(isset($capabilities))
+                        @if($capabilities->limited)
+                        <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-200">
+                            <i class="fas fa-exclamation-triangle mr-1.5"></i>Terbatas
+                        </span>
+                        @elseif($capabilities->experimental || !$capabilities->verified)
+                        <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold bg-yellow-100 text-yellow-800 border border-yellow-200">
+                            <i class="fas fa-flask mr-1.5"></i>Eksperimental
+                        </span>
+                        @else
+                        <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-100 text-indigo-800 border border-indigo-200">
+                            <i class="fas fa-check-double mr-1.5"></i>Terverifikasi
+                        </span>
+                        @endif
+                    @endif
                 </div>
             </div>
             <div class="text-right">
@@ -168,7 +183,7 @@
                         <tbody class="divide-y divide-gray-100">
                             @foreach($olt->ponPorts as $port)
                             <tr class="hover:bg-gray-50">
-                                <td class="px-3 py-2 font-semibold text-gray-900">{{ $port->port_number }}</td>
+                                <td class="px-3 py-2 font-semibold text-gray-900">{{ $port->port_identifier ?? "{$port->card}/{$port->port}" }}</td>
                                 <td class="px-3 py-2">
                                     @if($port->status === 'up')
                                     <span class="inline-flex items-center px-2 py-1 rounded-lg text-xs font-semibold bg-green-100 text-green-800">Up</span>
@@ -177,7 +192,7 @@
                                     @endif
                                 </td>
                                 <td class="px-3 py-2 text-gray-900">{{ $port->onu_count ?? 0 }} ONU</td>
-                                <td class="px-3 py-2 text-gray-600">{{ $port->name ?? '-' }}</td>
+                                <td class="px-3 py-2 text-gray-600">{{ $port->full_port_name ?? '-' }}</td>
                             </tr>
                             @endforeach
                         </tbody>
@@ -258,6 +273,41 @@
 
         <!-- Right Sidebar -->
         <div class="space-y-6">
+            @if(isset($capabilities))
+            <div class="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm">
+                <div class="flex items-center justify-between mb-3">
+                    <h2 class="text-base font-bold text-gray-900">Kapabilitas Driver</h2>
+                    <span class="text-[11px] px-2 py-0.5 rounded bg-gray-100 text-gray-700 font-semibold">{{ $capabilities->modeLabel() }}</span>
+                </div>
+                <p class="text-xs text-gray-500 mb-3">Profil: {{ $capabilities->profileName ?? 'Generic Fallback' }}</p>
+                <div class="space-y-1.5 text-xs">
+                    @php
+                        $capLabels = [
+                            'system_info' => 'Info Sistem (MIB-II)',
+                            'pon_ports' => 'Port PON / Interface',
+                            'onu_list' => 'Daftar & Poll ONU',
+                            'bandwidth_usage' => 'Traffic / Bandwidth',
+                            'alarms' => 'Alarm OLT',
+                            'hardware_monitoring' => 'Suhu / Fan / PSU',
+                            'provision_onu' => 'Registrasi / Provision ONU',
+                            'reboot_onu' => 'Reboot / Reset ONU',
+                            'apply_service_config' => 'Konfigurasi Service ONU',
+                        ];
+                    @endphp
+                    @foreach($capLabels as $capKey => $capTitle)
+                        <div class="flex items-center justify-between py-1 border-b border-gray-100 last:border-b-0">
+                            <span class="text-gray-700">{{ $capTitle }}</span>
+                            @if($capabilities->supports($capKey))
+                                <span class="text-green-700 font-semibold">Didukung</span>
+                            @else
+                                <span class="text-gray-400">Tidak didukung perangkat ini</span>
+                            @endif
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+            @endif
+
             <!-- Monitoring Info -->
             @if(isset($monitoringData) && !empty($monitoringData))
             <div class="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm">

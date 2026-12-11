@@ -23,27 +23,27 @@ Schedule::command('bills:generate-monthly')
     ->monthlyOn(1, '09:00')
     ->description('Generate monthly bills for all active customers (backup method)');
 
-// OLT Monitoring - Monitor all OLTs every 30 seconds
-// Hanya aktif jika OLT_AUTO_SYNC_ENABLED=true di .env (default: true)
+// OLT Monitoring - Monitor all OLTs based on configured interval
 if (env('OLT_AUTO_SYNC_ENABLED', true)) {
     Schedule::command('olts:monitor')
-        ->everyThirtySeconds()
+        ->everyMinute()
+        ->withoutOverlapping()
         ->description('Monitor all OLT devices status');
 }
 
-// OLT Sync - Sync database every 5 minutes
-// Hanya aktif jika OLT_AUTO_SYNC_ENABLED=true di .env (default: true)
+// OLT Sync - Sync database every 5 minutes (batch per OLT + withoutOverlapping)
 if (env('OLT_AUTO_SYNC_ENABLED', true)) {
     Schedule::command('olts:sync')
         ->everyFiveMinutes()
+        ->withoutOverlapping()
         ->description('Sync OLT database with devices');
 }
 
 // Check unregistered ONUs every 10 minutes
-// Hanya aktif jika OLT_AUTO_SYNC_ENABLED=true di .env (default: true)
 if (env('OLT_AUTO_SYNC_ENABLED', true)) {
     Schedule::command('olts:check-unregistered')
         ->everyTenMinutes()
+        ->withoutOverlapping()
         ->description('Check and auto-discover unregistered ONUs');
 }
 

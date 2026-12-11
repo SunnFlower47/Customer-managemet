@@ -159,6 +159,11 @@ $pelangganSearchOptionsModal = $pelanggans->map(function ($pelanggan) {
         <div class="page-header__actions flex flex-wrap gap-2">
             <button type="button" x-data x-on:click="$dispatch('open-guide-onu-guide')" class="btn-secondary"><i class="fas fa-book mr-2"></i>Panduan</button>
             @can('reboot-onu')
+            @if(isset($driverCapabilities) && !$driverCapabilities->supports('reboot_onu'))
+                <span class="inline-flex items-center px-3 py-2 rounded-xl bg-gray-100 text-gray-500 text-xs font-medium" title="Operasi tulis tidak didukung atau OLT_WRITE_ENABLED=false">
+                    <i class="fas fa-ban mr-1.5"></i>Aksi Reboot/Write: Tidak didukung perangkat ini
+                </span>
+            @else
             <form action="{{ route('onus.reboot', $onu) }}" method="POST"
                 class="onu-action-form"
                 data-confirm-title="Reboot ONU"
@@ -195,6 +200,7 @@ $pelangganSearchOptionsModal = $pelanggans->map(function ($pelanggan) {
                 @csrf
                 <button class="btn-secondary"><i class="fas fa-check mr-2"></i>Enable</button>
             </form>
+            @endif
             @endcan
             <a href="{{ route('onus.index') }}" class="btn-secondary"><i class="fas fa-arrow-left mr-2"></i>Kembali</a>
         </div>

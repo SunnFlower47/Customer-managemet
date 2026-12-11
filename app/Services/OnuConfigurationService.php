@@ -41,9 +41,9 @@ class OnuConfigurationService
                 'remote_access_rules' => $service->remote_access_rules,
             ];
 
-            $result = $driver->configureService($onu, $service, $payload);
+            $result = $driver->applyServiceConfig($onu, $service, $payload)->toArray();
 
-            if (!$result['success']) {
+            if (empty($result['success'])) {
                 $safePayload = $payload;
                 if (array_key_exists('pppoe_password', $safePayload) && !is_null($safePayload['pppoe_password'])) {
                     $safePayload['pppoe_password'] = '[REDACTED]';

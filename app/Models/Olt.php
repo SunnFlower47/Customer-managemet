@@ -189,10 +189,16 @@ class Olt extends Model
     }
 
     /**
-     * Get full port name (e.g., gpon-olt_1/1/1)
+     * Format PON location using the resolved OLT profile or PonLocation fallback.
      */
-    public function getFullPortName($card, $port)
+    public function getFullPortName($card, $port, $frame = 1): string
     {
-        return "gpon-olt_{$card}/{$card}/{$port}";
+        $location = \App\ValueObjects\Olt\PonLocation::fromCardPort((int) $card, (int) $port, null, (int) $frame);
+
+        try {
+            return \App\Services\OltDriverFactory::create($this)->formatPonLocation($location);
+        } catch (\Throwable) {
+            return $location->formatPort();
+        }
     }
 }

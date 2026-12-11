@@ -5,6 +5,9 @@ namespace App\Drivers;
 use Exception;
 use Illuminate\Support\Facades\Log;
 
+/**
+ * @deprecated Legacy driver tanpa profil YAML terverifikasi. Dipertahankan sementara untuk kompatibilitas bila OLT_LEGACY_DRIVERS_ENABLED=true.
+ */
 class ZteC300Driver extends BaseOltDriver
 {
     // ZTE C300 SNMP OIDs

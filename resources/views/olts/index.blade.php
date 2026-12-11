@@ -165,6 +165,12 @@
                             <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold bg-gray-100 text-gray-700">
                                 {{ $olt->vendor ?? 'N/A' }} / {{ $olt->model ?? 'N/A' }}
                             </span>
+                            @php($oltCap = \App\Services\OltDriverFactory::capabilitiesFor($olt))
+                            <p class="mt-1">
+                                <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold {{ $oltCap->limited ? 'bg-amber-100 text-amber-800' : ($oltCap->experimental ? 'bg-yellow-100 text-yellow-800' : 'bg-indigo-100 text-indigo-800') }}">
+                                    {{ $oltCap->modeLabel() }}
+                                </span>
+                            </p>
                         </td>
                         <td class="px-4 py-3">
                             @if($olt->status === 'online')

@@ -64,6 +64,12 @@ class OltPonPort extends Model
      */
     public function getFullPortNameAttribute()
     {
-        return $this->port_name ?: "gpon-olt_{$this->card}/{$this->card}/{$this->port}";
+        if (!empty($this->port_name)) {
+            return $this->port_name;
+        }
+
+        $location = \App\ValueObjects\Olt\PonLocation::fromCardPort((int) $this->card, (int) $this->port);
+
+        return $this->olt ? $this->olt->getFullPortName((int) $this->card, (int) $this->port) : $location->formatPort();
     }
 }

@@ -2,12 +2,14 @@
 
 namespace App\Drivers;
 
-use App\Contracts\OltDriverInterface;
 use App\Models\Olt;
 use Illuminate\Support\Facades\Log;
 use Exception;
 
-abstract class BaseOltDriver implements OltDriverInterface
+/**
+ * @deprecated Gunakan AbstractModernOltDriver + ProfileDrivenSnmpDriver/ProfileDrivenCliDriver via OltProfileRegistry.
+ */
+abstract class BaseOltDriver
 {
     protected $olt;
     protected $connection = null;
@@ -292,8 +294,8 @@ abstract class BaseOltDriver implements OltDriverInterface
     public function provisionOnu(array $data): array
     {
         return [
-            'success' => true,
-            'message' => 'Registrasi dikirim (simulasi)',
+            'success' => false,
+            'message' => 'Provisioning ONU belum didukung pada legacy base driver (tidak ada implementasi perangkat nyata).',
             'onu_id' => null,
         ];
     }

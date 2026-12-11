@@ -1,7 +1,7 @@
 # Penambahan UI Pengaturan Operasional Bot Telegram
 
 - **Tanggal:** 11/12/2026 (`11-12-2026`)
-- **Kode Perubahan:** `cf35efa`, `0d1f1c4`, `616da8d`, `2979f54`
+- **Kode Perubahan:** `cf35efa`, `0d1f1c4`, `616da8d`, `2979f54`, `92d343e`
 - **Branch:** `feat/telegram-bot`
 
 ---
@@ -32,6 +32,7 @@
    - Menambahkan guard skema (`Schema::hasColumns`/`hasTable`) di `SettingController::index()` + banner peringatan di UI bila migrasi Telegram belum dijalankan agar `/settings` tidak error SQL `42S22`.
    - Memperbaiki tag penutup `</div>` berlebih pada `#content-audit` di `resources/views/settings/index.blade.php` yang sebelumnya menutup `#settings-tab-content-wrapper` terlalu awal, menghapus log debug JS, serta merapikan tata letak, input, toggle kategori, status `.env`, dan tabel akun tertaut pada tab **Telegram** & tab **Settings** lainnya.
    - Menambahkan guard skema pada `TelegramLinkController` & `TelegramSettingController` agar tombol Buat Kode `/link`, Simpan Pengaturan, dan Unlink mengembalikan pesan error ramah (bukan 500 `QueryException`) bila `php artisan migrate` belum dijalankan.
+   - Menambahkan guard idempoten (`Schema::hasTable` / `Schema::hasColumns`) pada migrasi lama `2025_11_23_120000_create_odps_table.php` dan `2025_11_26_120100_add_location_fields_to_pelanggans_table.php` karena tabel/kolomnya sudah ada di database `dev_db` namun tercatat `Pending` di `migrations`.
 
 ---
 

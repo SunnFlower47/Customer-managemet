@@ -72,3 +72,17 @@ Schedule::command('billing:send-overdue-summary')
     ->dailyAt('09:45')
     ->withoutOverlapping()
     ->description('Send daily Telegram summary of overdue unpaid bills');
+
+// GenieACS periodic sync (runs only when enabled and auto_sync_enabled are true)
+Schedule::command('genieacs:sync')
+    ->everyFifteenMinutes()
+    ->withoutOverlapping()
+    ->when(function () {
+        try {
+            $svc = app(\App\Services\GenieAcs\GenieAcsSettingService::class);
+            return $svc->isEnabled() && (bool) $svc->get('auto_sync_enabled', false);
+        } catch (\Throwable) {
+            return false;
+        }
+    })
+    ->description('Sync ONT/ONU devices from GenieACS NBI API (Hybrid OLT + ACS)');

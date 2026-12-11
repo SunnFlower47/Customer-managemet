@@ -23,6 +23,8 @@ use App\Http\Controllers\Web\OdcController;
 use App\Http\Controllers\Web\MappingController;
 use App\Http\Controllers\Web\MikrotikController;
 use App\Http\Controllers\Web\BillingSettingController;
+use App\Http\Controllers\Web\GenieAcsSettingController;
+use App\Http\Controllers\Web\OnuGenieAcsController;
 use App\Http\Controllers\Web\TelegramLinkController;
 use App\Http\Controllers\Web\TelegramSettingController;
 
@@ -423,6 +425,12 @@ Route::middleware(['auth'])->group(function () {
         // Billing Generation Settings
         Route::put('/settings/billing', [BillingSettingController::class, 'update'])->name('settings.billing.update');
         Route::post('/settings/billing/run-now', [BillingSettingController::class, 'runNow'])->name('settings.billing.run-now');
+
+        // GenieACS Operational Settings (NBI URL & auth remain in .env)
+        Route::put('/settings/genieacs', [GenieAcsSettingController::class, 'update'])->name('settings.genieacs.update');
+        Route::post('/settings/genieacs/test', [GenieAcsSettingController::class, 'testConnection'])->name('settings.genieacs.test');
+        Route::post('/settings/genieacs/sync', [GenieAcsSettingController::class, 'syncNow'])->name('settings.genieacs.sync');
+
         Route::post('/settings/telegram/webhook/delete', [TelegramSettingController::class, 'deleteWebhook'])->name('settings.telegram.webhook.delete');
         Route::delete('/settings/telegram/linked-users/{user}', [TelegramSettingController::class, 'unlinkUser'])->name('settings.telegram.unlink-user');
     });
@@ -602,8 +610,19 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/onus/register', [\App\Http\Controllers\Web\OnuRegisterController::class, 'store'])->name('onus.register.store');
     });
 
+    Route::middleware(['permission:manage-genieacs'])->group(function () {
+        Route::post('/onus/sync-genieacs', [OnuGenieAcsController::class, 'syncAll'])->name('onus.genieacs.sync');
+    });
+
     Route::middleware(['permission:view-onu'])->group(function () {
         Route::get('/onus/{onu}', [\App\Http\Controllers\Web\OnuController::class, 'show'])->name('onus.show');
+    });
+
+    Route::middleware(['permission:remote-onu'])->group(function () {
+        Route::post('/onus/{onu}/genieacs/summon', [OnuGenieAcsController::class, 'summon'])->name('onus.genieacs.summon');
+        Route::post('/onus/{onu}/genieacs/wifi', [OnuGenieAcsController::class, 'updateWifi'])->name('onus.genieacs.wifi');
+        Route::post('/onus/{onu}/genieacs/reboot', [OnuGenieAcsController::class, 'reboot'])->name('onus.genieacs.reboot');
+        Route::post('/onus/{onu}/genieacs/pppoe', [OnuGenieAcsController::class, 'updatePppoe'])->name('onus.genieacs.pppoe');
     });
 
     Route::middleware(['permission:manage-onu'])->group(function () {

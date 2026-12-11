@@ -35,6 +35,11 @@ class OltRoleSeeder extends Seeder
             // Speed Profiles
             'view-speed-profile',
             'manage-speed-profile',
+
+            // GenieACS / Remote ONT (TR-069)
+            'view-genieacs',
+            'manage-genieacs',
+            'remote-onu',
         ];
 
         // Buat permissions jika belum ada
@@ -66,6 +71,7 @@ class OltRoleSeeder extends Seeder
             'view-onu',
             'view-vlan',
             'view-speed-profile',
+            'view-genieacs',
         ];
 
         foreach ($operatorRoles as $role) {

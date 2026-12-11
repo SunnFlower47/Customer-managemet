@@ -2,11 +2,14 @@
 
 namespace App\Providers;
 
+use App\Contracts\GenieAcsClientInterface;
 use App\Contracts\Olt\SnmpClientInterface;
 use App\Contracts\Olt\SshClientInterface;
 use App\Contracts\Olt\TelnetClientInterface;
 use App\Models\Odp;
 use App\Observers\OdpObserver;
+use App\Services\GenieAcs\GenieAcsHttpClient;
+use App\Services\GenieAcs\MockGenieAcsClient;
 use App\Services\Olt\Profiles\OltProfileRegistry;
 use App\Services\Olt\Transports\SnmpClient;
 use App\Services\Olt\Transports\SshClient;
@@ -24,6 +27,14 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(TelnetClientInterface::class, TelnetClient::class);
         $this->app->bind(SshClientInterface::class, SshClient::class);
         $this->app->singleton(OltProfileRegistry::class);
+
+        $this->app->bind(GenieAcsClientInterface::class, function ($app) {
+            if ((bool) config('genieacs.mock_mode', true)) {
+                return $app->make(MockGenieAcsClient::class);
+            }
+
+            return $app->make(GenieAcsHttpClient::class);
+        });
     }
 
     /**

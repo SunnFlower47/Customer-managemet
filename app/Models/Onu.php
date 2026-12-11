@@ -18,12 +18,16 @@ class Onu extends Model
         'pelanggan_id',
         'odp_id',
         'serial_number',
+        'genieacs_device_id',
+        'source',
         'mac_address',
         'nama',
         'description',
         'ont_type',
         'vendor',
         'model',
+        'acs_product_class',
+        'acs_software_version',
         'status',
         'is_active',
         'is_registered',
@@ -31,16 +35,24 @@ class Onu extends Model
         'port',
         'onu_id',
         'rx_power',
+        'acs_rx_power',
         'olt_rx_power',
         'tx_power',
         'ip_address',
+        'acs_wan_ip',
+        'acs_pppoe_username',
+        'acs_ssid_24',
+        'acs_ssid_5',
+        'acs_connected_hosts_count',
         'gateway',
         'subnet_mask',
         'uptime_seconds',
         'last_online_at',
         'last_offline_at',
         'last_synced_at',
+        'acs_last_inform_at',
         'olt_config',
+        'acs_snapshot',
         'last_error',
         'unmapped_to_pelanggan',
         'last_event_at',
@@ -54,15 +66,19 @@ class Onu extends Model
             'port' => 'integer',
             'onu_id' => 'integer',
             'rx_power' => 'decimal:2',
+            'acs_rx_power' => 'decimal:2',
             'olt_rx_power' => 'decimal:2',
             'tx_power' => 'decimal:2',
             'uptime_seconds' => 'integer',
+            'acs_connected_hosts_count' => 'integer',
             'is_active' => 'boolean',
             'is_registered' => 'boolean',
             'last_online_at' => 'datetime',
             'last_offline_at' => 'datetime',
             'last_synced_at' => 'datetime',
+            'acs_last_inform_at' => 'datetime',
             'olt_config' => 'array',
+            'acs_snapshot' => 'array',
             'unmapped_to_pelanggan' => 'boolean',
             'last_event_at' => 'datetime',
         ];
@@ -213,5 +229,49 @@ class Onu extends Model
     public function unresolvedEvents()
     {
         return $this->hasMany(OnuEvent::class)->whereNull('resolved_at');
+    }
+
+    /**
+     * GenieACS remote task logs for this ONU.
+     */
+    public function genieAcsTaskLogs()
+    {
+        return $this->hasMany(GenieAcsTaskLog::class)->orderByDesc('created_at');
+    }
+
+    public function scopeFromGenieAcs($query)
+    {
+        return $query->whereNotNull('genieacs_device_id');
+    }
+
+    public function scopeBySource($query, string $source)
+    {
+        return $query->where('source', $source);
+    }
+
+    public function hasGenieAcs(): bool
+    {
+        return !empty($this->genieacs_device_id);
+    }
+
+    public function isAcsOnline(?int $thresholdMinutes = null): bool
+    {
+        if (!$this->hasGenieAcs() || !$this->acs_last_inform_at) {
+            return false;
+        }
+
+        $minutes = $thresholdMinutes ?? (int) config('genieacs.operational.online_threshold_minutes', 15);
+
+        return $this->acs_last_inform_at->greaterThanOrEqualTo(now()->subMinutes(max(1, $minutes)));
+    }
+
+    public function sourceLabel(): string
+    {
+        return match ($this->source) {
+            'hybrid' => 'Hybrid (OLT + GenieACS)',
+            'genieacs' => 'GenieACS (TR-069)',
+            'manual' => 'Manual',
+            default => 'OLT Monitoring',
+        };
     }
 }

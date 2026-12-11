@@ -56,21 +56,32 @@
                 <i class="fas fa-sitemap"></i>
             </div>
             <div>
-                <h1 class="page-header__title text-slate-900">All ONUs</h1>
-                <p class="mt-1 text-xs sm:text-sm text-gray-500">Pantau status, kualitas sinyal, dan lakukan filter cepat.</p>
+                <h1 class="page-header__title text-slate-900">All ONUs (Hybrid OLT + GenieACS)</h1>
+                <p class="mt-1 text-xs sm:text-sm text-gray-500">Pantau status fiber OLT, kualitas sinyal, serta remote WiFi &amp; ONT via GenieACS.</p>
             </div>
         </div>
         <div class="page-header__actions flex flex-wrap gap-2">
+            @can('manage-genieacs')
+            <form method="POST" action="{{ route('onus.genieacs.sync') }}">
+                @csrf
+                <button type="submit" class="btn-primary">
+                    <i class="fas fa-sync mr-2"></i>Sync GenieACS
+                    @if(!empty($genieAcsEnv['mock_mode']))
+                        <span class="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-white/20">MOCK</span>
+                    @endif
+                </button>
+            </form>
+            @endcan
             <button type="button" @click="showThresholdModal = true" class="btn-secondary">
                 <i class="fas fa-wave-square mr-2"></i>Atur Batas Signal
             </button>
             @can('manage-onu')
-            <a href="{{ route('onus.register') }}" class="btn-primary"><i class="fas fa-plus mr-2"></i>Register ONU</a>
+            <a href="{{ route('onus.register') }}" class="btn-secondary"><i class="fas fa-plus mr-2"></i>Register ONU</a>
             @endcan
         </div>
     </div>
 
-    <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+    <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
         <div class="app-card">
             <p class="text-xs text-gray-500">Total ONU</p>
             <p class="text-2xl font-bold text-gray-900">{{ $stats['total'] }}</p>
@@ -84,8 +95,13 @@
             <p class="text-2xl font-bold text-gray-600">{{ $stats['offline'] }}</p>
         </div>
         <div class="app-card">
-            <p class="text-xs text-gray-500">Terdaftar</p>
-            <p class="text-2xl font-bold text-blue-600">{{ $stats['registered'] }}</p>
+            <p class="text-xs text-gray-500">Terhubung GenieACS</p>
+            <p class="text-2xl font-bold text-teal-600">{{ $stats['genieacs'] ?? 0 }}</p>
+            <p class="text-[11px] text-gray-400 mt-0.5">Hybrid OLT+ACS: {{ $stats['hybrid'] ?? 0 }}</p>
+        </div>
+        <div class="app-card">
+            <p class="text-xs text-gray-500">Belum Tertaut Pelanggan</p>
+            <p class="text-2xl font-bold text-amber-600">{{ $stats['unmapped'] ?? 0 }}</p>
         </div>
     </div>
 
@@ -106,9 +122,18 @@
     </div>
 
     <div class="app-card app-card--soft space-y-4">
-        <form method="GET" action="{{ route('onus.index') }}" class="grid grid-cols-1 lg:grid-cols-5 gap-4">
+        <form method="GET" action="{{ route('onus.index') }}" class="grid grid-cols-1 lg:grid-cols-6 gap-4">
             <input type="hidden" name="signal_good" value="{{ $thresholdGood }}">
             <input type="hidden" name="signal_warning" value="{{ $thresholdWarning }}">
+            <div>
+                <label class="{{ $labelClass }}">Sumber Data</label>
+                <select name="source" class="{{ $inputClass }}">
+                    <option value="">Semua Sumber</option>
+                    <option value="hybrid" {{ request('source') === 'hybrid' ? 'selected' : '' }}>Hybrid (OLT + ACS)</option>
+                    <option value="genieacs" {{ request('source') === 'genieacs' ? 'selected' : '' }}>GenieACS Saja</option>
+                    <option value="olt" {{ request('source') === 'olt' ? 'selected' : '' }}>OLT Saja</option>
+                </select>
+            </div>
             <div>
                 <label class="{{ $labelClass }}">OLT</label>
                 <select name="olt_id" class="{{ $inputClass }}">
@@ -128,15 +153,16 @@
                 </select>
             </div>
             <div>
-                <label class="{{ $labelClass }}">Card / Port</label>
-                <div class="grid grid-cols-2 gap-2">
-                    <input type="number" name="card" value="{{ request('card') }}" class="{{ $inputClass }}" placeholder="Card">
-                    <input type="number" name="port" value="{{ request('port') }}" class="{{ $inputClass }}" placeholder="Port">
-                </div>
+                <label class="{{ $labelClass }}">Tautan Pelanggan</label>
+                <select name="mapping" class="{{ $inputClass }}">
+                    <option value="">Semua</option>
+                    <option value="mapped" {{ request('mapping') === 'mapped' ? 'selected' : '' }}>Sudah Tertaut</option>
+                    <option value="unmapped" {{ request('mapping') === 'unmapped' ? 'selected' : '' }}>Belum Tertaut</option>
+                </select>
             </div>
             <div>
                 <label class="{{ $labelClass }}">Cari</label>
-                <input type="text" name="search" value="{{ request('search') }}" class="{{ $inputClass }}" placeholder="Serial / nama / MAC">
+                <input type="text" name="search" value="{{ request('search') }}" class="{{ $inputClass }}" placeholder="SN / PPPoE / SSID / Nama">
             </div>
             <div class="flex items-end gap-2">
                 <button class="btn-primary flex-1"><i class="fas fa-search mr-2"></i>Filter</button>
@@ -189,30 +215,56 @@
                 @endphp
                 <tr class="hover:bg-blue-50 transition">
                     <td class="px-4 py-3 text-xs text-gray-600">
-                        <p class="font-semibold text-gray-900">{{ $onu->olt?->nama ?? '-' }}</p>
-                        <p>Card {{ $onu->card ?? '-' }} / Port {{ $onu->port ?? '-' }}</p>
+                        @if($onu->olt)
+                            <p class="font-semibold text-gray-900">{{ $onu->olt->nama }}</p>
+                            <p>Card {{ $onu->card ?? '-' }} / Port {{ $onu->port ?? '-' }}</p>
+                        @else
+                            <p class="font-semibold text-teal-700">Standalone GenieACS</p>
+                            <p class="text-[11px] text-gray-400">{{ $onu->acs_product_class ?: ($onu->model ?? 'TR-069 ONT') }}</p>
+                        @endif
+                        <div class="mt-1">
+                            @if($onu->source === 'hybrid')
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-teal-100 text-teal-800">Hybrid OLT+ACS</span>
+                            @elseif($onu->source === 'genieacs')
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-100 text-sky-800">GenieACS</span>
+                            @else
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-700">OLT</span>
+                            @endif
+                        </div>
                     </td>
                     <td class="px-4 py-3">
                         <p class="text-sm font-semibold text-gray-900">{{ $onu->nama ?? '-' }}</p>
-                        <p class="text-xs text-gray-500">{{ $onu->pelanggan->nama ?? '-' }}</p>
+                        @if($onu->pelanggan)
+                            <p class="text-xs text-emerald-700 font-medium">{{ $onu->pelanggan->nama }}</p>
+                        @else
+                            <p class="text-xs text-amber-600">Belum tertaut pelanggan</p>
+                        @endif
+                        @if($onu->acs_ssid_24)
+                            <p class="text-[11px] text-gray-500 mt-0.5"><i class="fas fa-wifi text-teal-500 mr-1"></i>{{ $onu->acs_ssid_24 }} · {{ $onu->acs_connected_hosts_count }} perangkat</p>
+                        @endif
                     </td>
                     <td class="px-4 py-3 text-xs text-gray-600">
-                        <p>PPPoE: {{ $onu->services->first()->pppoe_username ?? '-' }}</p>
+                        <p>PPPoE: {{ $onu->acs_pppoe_username ?? $onu->pelanggan?->pppoe ?? $onu->services->first()?->pppoe_username ?? '-' }}</p>
                         <p class="font-mono text-[11px] text-gray-500">{{ $onu->serial_number }}</p>
                     </td>
                     <td class="px-4 py-3">
                         <span class="badge {{ $onu->status === 'online' ? 'badge-success' : ($onu->status === 'offline' ? 'badge-muted' : 'badge-danger') }}">
                             {{ ucfirst(str_replace('_',' ', $onu->status)) }}
                         </span>
+                        @if($onu->hasGenieAcs())
+                            <p class="text-[10px] mt-1 {{ $onu->isAcsOnline($genieAcsEffective['online_threshold_minutes'] ?? 15) ? 'text-teal-600 font-semibold' : 'text-gray-400' }}">
+                                ACS: {{ $onu->isAcsOnline($genieAcsEffective['online_threshold_minutes'] ?? 15) ? 'Online' : 'Idle' }}
+                            </p>
+                        @endif
                     </td>
                     <td class="px-4 py-3">
                         <div class="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold {{ $signalClass }}">
                             <i class="fas fa-signal"></i>
-                            <span>{{ $onu->rx_power ?? 'N/A' }} dBm</span>
+                            <span>{{ $onu->rx_power ?? $onu->acs_rx_power ?? 'N/A' }} dBm</span>
                             <span class="text-[10px] uppercase">{{ $signalLabel }}</span>
                         </div>
                     </td>
-                    <td class="px-4 py-3 text-xs text-gray-500">{{ optional($onu->last_online_at)->diffForHumans() ?? '-' }}</td>
+                    <td class="px-4 py-3 text-xs text-gray-500">{{ optional($onu->acs_last_inform_at ?? $onu->last_online_at)->diffForHumans() ?? '-' }}</td>
                     <td class="px-4 py-3 text-right">
                         <a href="{{ route('onus.show', $onu) }}" class="btn-secondary px-3 py-1.5 text-xs"><i class="fas fa-cog mr-1"></i>Setting</a>
                     </td>

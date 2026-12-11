@@ -358,4 +358,86 @@ class TelegramAlertsAndGroupingTest extends TestCase
 
         return [$olt, $odp, $pelanggan];
     }
+
+    public function test_telegram_test_alert_onu_mass_groups_15_onus_into_single_alert_and_rolls_back(): void
+    {
+        config([
+            'telegram.alert.anti_flap_polls' => 2,
+            'telegram.alert.mass_outage_threshold' => 3,
+            'telegram.alert.mass_outage_window_seconds' => 120,
+            'telegram.alert.cooldown_seconds' => 300,
+        ]);
+
+        $sentTexts = [];
+        Http::fake(function ($req) use (&$sentTexts) {
+            if (str_contains($req->url(), '/sendMessage')) {
+                $sentTexts[] = $req->data()['text'];
+            }
+            return Http::response(['ok' => true], 200);
+        });
+
+        $beforePelanggan = Pelanggan::count();
+        $beforeOnu = Onu::count();
+        $beforeOlt = Olt::count();
+
+        $this->artisan('telegram:test-alert', ['skenario' => 'onu-mass'])
+            ->expectsOutputToContain('15 ONU PON 1/1')
+            ->assertExitCode(0);
+
+        $this->assertCount(1, $sentTexts);
+        $this->assertStringStartsWith('[TEST] ', $sentTexts[0]);
+        $this->assertStringContainsString('GANGGUAN MASSAL', $sentTexts[0]);
+        $this->assertSame($beforePelanggan, Pelanggan::count());
+        $this->assertSame($beforeOnu, Onu::count());
+        $this->assertSame($beforeOlt, Olt::count());
+    }
+
+    public function test_telegram_test_alert_dedupe_suppresses_repeated_events_and_rolls_back(): void
+    {
+        config([
+            'telegram.alert.anti_flap_polls' => 1,
+            'telegram.alert.cooldown_seconds' => 300,
+        ]);
+
+        $sentTexts = [];
+        Http::fake(function ($req) use (&$sentTexts) {
+            if (str_contains($req->url(), '/sendMessage')) {
+                $sentTexts[] = $req->data()['text'];
+            }
+            return Http::response(['ok' => true], 200);
+        });
+
+        $this->artisan('telegram:test-alert', ['skenario' => 'dedupe'])
+            ->expectsOutputToContain('cooldown aktif = 300 detik')
+            ->assertExitCode(0);
+
+        $this->assertCount(1, $sentTexts);
+        $this->assertStringStartsWith('[TEST] ', $sentTexts[0]);
+        $this->assertSame(0, Olt::count());
+    }
+
+    public function test_telegram_test_alert_other_scenarios_execute_without_persisting_data(): void
+    {
+        $sentTexts = [];
+        Http::fake(function ($req) use (&$sentTexts) {
+            if (str_contains($req->url(), '/sendMessage')) {
+                $sentTexts[] = $req->data()['text'];
+            }
+            return Http::response(['ok' => true], 200);
+        });
+
+        $this->artisan('telegram:test-alert', ['skenario' => 'basic'])->assertExitCode(0);
+        $this->artisan('telegram:test-alert', ['skenario' => 'onu-down'])->assertExitCode(0);
+        $this->artisan('telegram:test-alert', ['skenario' => 'router-down'])->assertExitCode(0);
+        $this->artisan('telegram:test-alert', ['skenario' => 'overdue-summary'])->assertExitCode(0);
+
+        // 1 (basic) + 1 (onu-down) + 2 (router-down: DOWN + UP) + 1 (overdue-summary) = 5 messages
+        $this->assertCount(5, $sentTexts);
+        foreach ($sentTexts as $text) {
+            $this->assertStringStartsWith('[TEST] ', $text);
+        }
+        $this->assertSame(0, Pelanggan::count());
+        $this->assertSame(0, Olt::count());
+        $this->assertSame(0, Mikrotik::count());
+    }
 }

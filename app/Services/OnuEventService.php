@@ -6,6 +6,7 @@ use App\Events\OnuAlertTriggered;
 use App\Models\Onu;
 use App\Models\OnuEvent;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 class OnuEventService
@@ -167,6 +168,62 @@ class OnuEventService
     public function resolveEvent(OnuEvent $event): bool
     {
         return $event->update(['resolved_at' => now()]);
+    }
+
+    /**
+     * Evaluate ONU status change through anti-flap streak threshold before recording critical down events.
+     */
+    public function recordPollStatus(Onu $onu, string $oldStatus, string $newStatus, ?int $requiredPolls = null): ?OnuEvent
+    {
+        $threshold = max(1, $requiredPolls ?? (int) config('olt.monitoring.anti_flap_polls', 2));
+        $downStatuses = ['offline', 'los', 'dying_gasp'];
+
+        if (in_array($newStatus, $downStatuses, true)) {
+            $streakKey = "onu_flap:{$onu->id}:{$newStatus}";
+            $emittedKey = "onu_flap:{$onu->id}:emitted";
+            $streak = (int) Cache::get($streakKey, 0) + 1;
+            Cache::put($streakKey, $streak, now()->addMinutes(30));
+
+            if ($streak < $threshold) {
+                return null;
+            }
+
+            if (Cache::get($emittedKey) === $newStatus) {
+                return null;
+            }
+
+            Cache::put($emittedKey, $newStatus, now()->addMinutes(60));
+            $event = $this->logStatusChange($onu, $oldStatus, $newStatus);
+
+            if ($newStatus === 'los') {
+                $this->logLos($onu, false);
+            } elseif ($newStatus === 'dying_gasp') {
+                $this->logDyingGasp($onu, false);
+            }
+
+            return $event;
+        }
+
+        if ($newStatus === 'online') {
+            foreach ($downStatuses as $s) {
+                Cache::forget("onu_flap:{$onu->id}:{$s}");
+            }
+            $wasEmitted = Cache::pull("onu_flap:{$onu->id}:emitted");
+
+            OnuEvent::where('onu_id', $onu->id)
+                ->whereNull('resolved_at')
+                ->whereIn('event_type', ['los', 'dying_gasp', 'status_change'])
+                ->update(['resolved_at' => now()]);
+
+            if ($wasEmitted !== null || in_array($oldStatus, $downStatuses, true)) {
+                $recovery = $this->logStatusChange($onu, $oldStatus, 'online');
+                $this->resolveEvent($recovery);
+
+                return $recovery;
+            }
+        }
+
+        return null;
     }
 
     /**

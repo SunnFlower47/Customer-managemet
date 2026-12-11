@@ -2,102 +2,81 @@
 
 namespace App\Services;
 
+use App\Contracts\OltDriverInterface;
+use App\DataTransferObjects\Olt\OnuData;
 use App\Models\Olt;
 use App\Models\Onu;
-use App\Services\OltDriverFactory;
-use App\Services\OltEventService;
-use App\Services\OnuEventService;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 class OltRealtimeMonitoringService
 {
-    protected $oltEventService;
-    protected $onuEventService;
-    protected $pollingInterval; // in seconds
+    protected int $pollingInterval;
 
-    public function __construct(OltEventService $oltEventService, OnuEventService $onuEventService)
-    {
-        $this->oltEventService = $oltEventService;
-        $this->onuEventService = $onuEventService;
-        $this->pollingInterval = config('olt.realtime_polling_interval', 30); // Default 30 seconds
+    public function __construct(
+        protected OltEventService $oltEventService,
+        protected OnuEventService $onuEventService
+    ) {
+        $this->pollingInterval = (int) config('olt.monitoring.polling_interval', config('olt.realtime_polling_interval', 30));
     }
 
-    /**
-     * Monitor all OLTs (realtime monitoring)
-     */
     public function monitorAllOlts(): void
     {
-        $olts = Olt::active()->get();
-
-        foreach ($olts as $olt) {
+        foreach (Olt::active()->get() as $olt) {
             try {
                 $this->monitorOlt($olt);
-            } catch (\Exception $e) {
+            } catch (Throwable $e) {
                 Log::error("Realtime monitoring error for OLT {$olt->kode_olt}: " . $e->getMessage());
             }
         }
     }
 
-    /**
-     * Monitor single OLT
-     */
     public function monitorOlt(Olt $olt): void
     {
+        $lock = Cache::lock("olt:realtime:{$olt->id}", max(10, (int) config('olt.monitoring.sync_lock_ttl', 120)));
+        if (!$lock->get()) {
+            Log::info("Skip realtime monitoring for OLT {$olt->kode_olt}: lock busy.");
+            return;
+        }
+
         try {
             $driver = OltDriverFactory::create($olt);
+            $capabilities = $driver->getCapabilities();
 
-            // Monitor hardware (temperature, FAN, power supply)
-            $this->monitorHardware($olt, $driver);
+            if ($capabilities->supports('hardware_monitoring')) {
+                $this->monitorHardware($olt, $driver);
+            }
 
-            // Monitor ONUs
-            $this->monitorOnus($olt, $driver);
+            if ($capabilities->supports('onu_list') || $capabilities->supports('onu_details')) {
+                $this->monitorOnusBatch($olt, $driver);
+            }
 
-            // Update last checked
             $olt->update(['last_checked_at' => now()]);
-
-        } catch (\Exception $e) {
+            $this->oltEventService->recordConnectionStatus($olt, true);
+        } catch (Throwable $e) {
             Log::error("Realtime monitoring error for OLT {$olt->kode_olt}: " . $e->getMessage());
-
-            // Log connection lost event
-            $this->oltEventService->logEvent(
-                $olt,
-                'connection_lost',
-                'warning',
-                ['error' => $e->getMessage()],
-                "Koneksi ke OLT hilang: " . $e->getMessage()
-            );
+            $this->oltEventService->recordConnectionStatus($olt, false, $e->getMessage());
+        } finally {
+            $lock->release();
         }
     }
 
-    /**
-     * Monitor OLT hardware (temperature, FAN, power supply)
-     */
-    protected function monitorHardware(Olt $olt, $driver): void
+    protected function monitorHardware(Olt $olt, OltDriverInterface $driver): void
     {
         try {
-            // Get temperature
-            $temperature = $driver->getOltTemperature();
-            if ($temperature > 0) {
-                $olt->update([
-                    'temperature' => $temperature,
-                    'last_temperature_check' => now(),
-                ]);
-
-                // Log temperature event if threshold exceeded
-                $this->oltEventService->logTemperatureEvent($olt, $temperature);
+            $tempResult = $driver->getOltTemperature();
+            if ($tempResult->success && is_numeric($tempResult->data) && (float) $tempResult->data > 0) {
+                $temp = (float) $tempResult->data;
+                $olt->update(['temperature' => $temp, 'last_temperature_check' => now()]);
+                $this->oltEventService->logTemperatureEvent($olt, $temp);
             }
 
-            // Get FAN speed
-            $fanSpeed = $driver->getFanSpeed();
-            if (!empty($fanSpeed)) {
-                $olt->update([
-                    'fan_speed' => $fanSpeed,
-                    'last_fan_check' => now(),
-                ]);
-
-                // Check for slow/failed fans
-                foreach ($fanSpeed as $fanName => $speed) {
+            $fanResult = $driver->getFanSpeed();
+            if ($fanResult->success && !empty($fanResult->data) && is_array($fanResult->data)) {
+                $fanSpeed = $fanResult->data;
+                $olt->update(['fan_speed' => $fanSpeed, 'last_fan_check' => now()]);
+                foreach ($fanSpeed as $speed) {
                     if ($speed < 1000) {
                         $this->oltEventService->logFanEvent($olt, $fanSpeed, 'fan_failure');
                     } elseif ($speed < 2000) {
@@ -106,113 +85,100 @@ class OltRealtimeMonitoringService
                 }
             }
 
-            // Get power supply status
-            $powerStatus = $driver->getPowerSupplyStatus();
-            if (!empty($powerStatus)) {
-                $olt->update([
-                    'power_supply_status' => $powerStatus['status'] ?? 'unknown',
-                    'last_power_check' => now(),
-                ]);
+            $powerResult = $driver->getPowerSupplyStatus();
+            if ($powerResult->success && is_array($powerResult->data) && !empty($powerResult->data)) {
+                $powerStatus = $powerResult->data;
+                $statusVal = (string) ($powerStatus['status'] ?? 'unknown');
+                $olt->update(['power_supply_status' => $statusVal, 'last_power_check' => now()]);
 
-                // Log power supply event if not normal
-                if (($powerStatus['status'] ?? 'unknown') !== 'normal') {
+                if ($statusVal !== 'normal' && $statusVal !== 'unknown') {
                     $this->oltEventService->logPowerSupplyEvent(
                         $olt,
-                        $powerStatus['status'],
-                        $powerStatus['status'] === 'critical' ? 'power_supply_failure' : 'power_supply_warning'
+                        $statusVal,
+                        $statusVal === 'critical' ? 'power_supply_failure' : 'power_supply_warning'
                     );
                 }
             }
-
-        } catch (\Exception $e) {
+        } catch (Throwable $e) {
             Log::error("Hardware monitoring error for OLT {$olt->kode_olt}: " . $e->getMessage());
         }
     }
 
     /**
-     * Monitor ONUs (RX power, status, events)
+     * Batch poll all ONUs on the OLT in a single pass rather than polling per ONU.
+     * Supports separate RX poll interval and preserves previous rx_power when RX walk fails.
      */
-    protected function monitorOnus(Olt $olt, $driver): void
+    protected function monitorOnusBatch(Olt $olt, OltDriverInterface $driver): void
     {
-        try {
-            $onus = Onu::where('olt_id', $olt->id)->get();
+        $rxInterval = max(0, (int) config('olt.monitoring.rx_polling_interval', 300));
+        $rxCacheKey = "olt_last_rx_poll_{$olt->id}";
+        $lastRxTs = Cache::get($rxCacheKey);
+        $shouldPollRx = $rxInterval === 0 || $lastRxTs === null || (now()->timestamp - (int) $lastRxTs) >= $rxInterval;
 
-            foreach ($onus as $onu) {
-                try {
-                    $this->monitorOnu($onu, $driver);
-                } catch (\Exception $e) {
-                    Log::warning("Error monitoring ONU {$onu->serial_number}: " . $e->getMessage());
-                }
-            }
-        } catch (\Exception $e) {
-            Log::error("ONU monitoring error for OLT {$olt->kode_olt}: " . $e->getMessage());
+        if ($driver instanceof \App\Drivers\ProfileDrivenSnmpDriver) {
+            $batchResult = $driver->pollAllOnus($shouldPollRx);
+        } else {
+            $batchResult = $driver->pollAllOnus();
         }
-    }
 
-    /**
-     * Monitor single ONU
-     */
-    protected function monitorOnu(Onu $onu, $driver): void
-    {
-        try {
-            $details = $driver->getOnuDetails($onu->serial_number);
+        if (!$batchResult->success || !is_array($batchResult->data)) {
+            return;
+        }
 
-            if (empty($details)) {
-                return;
+        $rxPollFailed = (bool) ($batchResult->meta['rx_poll_failed'] ?? false);
+        if ($shouldPollRx && !$rxPollFailed) {
+            Cache::put($rxCacheKey, now()->timestamp, max(3600, $rxInterval * 2));
+        }
+
+        $polledBySerial = [];
+        foreach ($batchResult->data as $item) {
+            $arr = $item instanceof OnuData ? $item->toArray() : (array) $item;
+            if (!empty($arr['serial_number'])) {
+                $polledBySerial[strtoupper((string) $arr['serial_number'])] = $arr;
+            }
+        }
+
+        $onus = Onu::where('olt_id', $olt->id)->get();
+        foreach ($onus as $onu) {
+            $details = $polledBySerial[strtoupper((string) $onu->serial_number)] ?? null;
+            if ($details === null) {
+                continue;
             }
 
-            $oldStatus = $onu->status;
+            $oldStatus = (string) ($onu->status ?? 'unknown');
             $oldRxPower = $onu->rx_power;
+            $newStatus = (string) ($details['status'] ?? $oldStatus);
 
-            // Update ONU data
+            // Preserve existing rx_power when RX was not polled this cycle or RX walk failed
+            $newRxPower = (!$shouldPollRx || $rxPollFailed)
+                ? $onu->rx_power
+                : ($details['rx_power'] ?? $onu->rx_power);
+
             $onu->fill([
-                'status' => $details['status'] ?? $onu->status,
-                'rx_power' => $details['rx_power'] ?? $onu->rx_power,
+                'status' => $newStatus,
+                'rx_power' => $newRxPower,
                 'tx_power' => $details['tx_power'] ?? $onu->tx_power,
-                'last_online_at' => ($details['status'] ?? 'unknown') === 'online' ? now() : $onu->last_online_at,
+                'last_online_at' => $newStatus === 'online' ? now() : $onu->last_online_at,
+                'last_synced_at' => now(),
             ]);
 
-            // Log status change
-            if ($oldStatus !== $onu->status) {
-                $this->onuEventService->logStatusChange($onu, (string) $oldStatus, (string) $onu->status);
+            $this->onuEventService->recordPollStatus($onu, $oldStatus, $newStatus);
 
-                // Log LOS or Dying Gasp (alert already dispatched via logStatusChange)
-                if ($onu->status === 'los') {
-                    $this->onuEventService->logLos($onu, false);
-                } elseif ($onu->status === 'dying_gasp') {
-                    $this->onuEventService->logDyingGasp($onu, false);
-                }
-            }
-
-            // Log RX power change (if significant)
-            if ($oldRxPower !== null && $onu->rx_power !== null) {
-                $powerDiff = abs($oldRxPower - $onu->rx_power);
-                if ($powerDiff >= 1.0) { // Significant change (1 dBm or more)
-                    $this->onuEventService->logRxPowerChange($onu, $oldRxPower, $onu->rx_power);
-                }
+            if ($oldRxPower !== null && $onu->rx_power !== null && abs((float) $oldRxPower - (float) $onu->rx_power) >= 1.0) {
+                $this->onuEventService->logRxPowerChange($onu, (float) $oldRxPower, (float) $onu->rx_power);
             }
 
             $onu->save();
-
-        } catch (\Exception $e) {
-            Log::warning("Error monitoring ONU {$onu->serial_number}: " . $e->getMessage());
         }
     }
 
-    /**
-     * Get polling interval
-     */
     public function getPollingInterval(): int
     {
         return $this->pollingInterval;
     }
 
-    /**
-     * Set polling interval
-     */
     public function setPollingInterval(int $seconds): void
     {
         $this->pollingInterval = $seconds;
     }
 }
-

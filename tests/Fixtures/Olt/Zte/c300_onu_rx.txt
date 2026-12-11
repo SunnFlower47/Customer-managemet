@@ -1,0 +1,2 @@
+# third-party-sample | Source: KusumaVisionNMS (fe3425594f5492ede41f8cf644e843459320c732) tests/Unit/ZteOnuRxPowerTest.php:19-20 | License: MIT | Test-only fixture
+gpon-onu_1/3/1:5      -20.53(dbm)

@@ -28,29 +28,26 @@ Schedule::command('bills:generate-smart')
     ->withoutOverlapping()
     ->description("Generate monthly bills according to Billing Settings ({$billingGenerateTime} WIB)");
 
-// OLT Monitoring - Monitor all OLTs every 30 seconds
-// Hanya aktif jika OLT_AUTO_SYNC_ENABLED=true di .env (default: true)
-if (env('OLT_AUTO_SYNC_ENABLED', true)) {
-    Schedule::command('olts:monitor')
-        ->everyThirtySeconds()
-        ->description('Monitor all OLT devices status');
-}
+// OLT Monitoring - Monitor all OLT devices only when OLT_AUTO_SYNC_ENABLED=true
+Schedule::command('olts:monitor')
+    ->everyMinute()
+    ->withoutOverlapping()
+    ->when(fn () => (bool) config('olt.auto_sync_enabled', false))
+    ->description('Monitor all OLT devices status');
 
-// OLT Sync - Sync database every 5 minutes
-// Hanya aktif jika OLT_AUTO_SYNC_ENABLED=true di .env (default: true)
-if (env('OLT_AUTO_SYNC_ENABLED', true)) {
-    Schedule::command('olts:sync')
-        ->everyFiveMinutes()
-        ->description('Sync OLT database with devices');
-}
+// OLT Sync - Sync database every 5 minutes (batch per OLT + withoutOverlapping)
+Schedule::command('olts:sync')
+    ->everyFiveMinutes()
+    ->withoutOverlapping()
+    ->when(fn () => (bool) config('olt.auto_sync_enabled', false))
+    ->description('Sync OLT database with devices');
 
 // Check unregistered ONUs every 10 minutes
-// Hanya aktif jika OLT_AUTO_SYNC_ENABLED=true di .env (default: true)
-if (env('OLT_AUTO_SYNC_ENABLED', true)) {
-    Schedule::command('olts:check-unregistered')
-        ->everyTenMinutes()
-        ->description('Check and auto-discover unregistered ONUs');
-}
+Schedule::command('olts:check-unregistered')
+    ->everyTenMinutes()
+    ->withoutOverlapping()
+    ->when(fn () => (bool) config('olt.auto_sync_enabled', false))
+    ->description('Check and auto-discover unregistered ONUs');
 
 // MikroTik Sync - Sync PPPoE users every 10 minutes
 Schedule::command('mikrotik:sync')

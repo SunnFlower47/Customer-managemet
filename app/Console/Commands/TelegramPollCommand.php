@@ -50,14 +50,40 @@ class TelegramPollCommand extends Command
             try {
                 $response = $telegram->getUpdates($offset);
 
-                if (!empty($response['ok']) && is_array($response['result'] ?? null)) {
+                if (empty($response['ok'])) {
+                    $status = (int) ($response['status'] ?? $response['error_code'] ?? 0);
+                    $desc = (string) ($response['description'] ?? $response['error'] ?? 'Unknown Telegram API error');
+
+                    if ($status === 409) {
+                        $this->error(
+                            "Telegram polling ditolak (HTTP 409 Conflict): webhook masih aktif ({$desc}). "
+                            . "Jalankan 'php artisan telegram:doctor --fix-webhook' atau hapus webhook terlebih dahulu."
+                        );
+                    } else {
+                        $this->warn("Telegram getUpdates gagal (status={$status}): {$desc}");
+                    }
+
+                    if (!$once) {
+                        Sleep::sleep($sleepOnError);
+                    }
+                } elseif (is_array($response['result'] ?? null)) {
                     foreach ($response['result'] as $update) {
                         $updateId = (int) ($update['update_id'] ?? 0);
                         if ($updateId > 0 && $updateId < $offset) {
                             continue;
                         }
 
+                        $chatId = (string) (
+                            data_get($update, 'message.chat.id')
+                            ?? data_get($update, 'callback_query.message.chat.id')
+                            ?? data_get($update, 'callback_query.from.id')
+                            ?? '-'
+                        );
+                        $cmdSummary = TelegramCommandService::extractCommandName($update) ?? 'non-command';
+
                         $commandService->handleUpdate($update);
+
+                        $this->line("[update #{$updateId}] chat={$chatId} cmd={$cmdSummary} -> diproses");
 
                         if ($updateId >= $offset) {
                             $offset = $updateId + 1;

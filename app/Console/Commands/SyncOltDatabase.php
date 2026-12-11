@@ -13,7 +13,7 @@ class SyncOltDatabase extends Command
      *
      * @var string
      */
-    protected $signature = 'olts:sync {--olt= : OLT ID to sync (optional, syncs all if not specified)}';
+    protected $signature = 'olts:sync {--olt= : OLT ID to sync (optional, syncs all if not specified)} {--force : Jalankan meskipun OLT_AUTO_SYNC_ENABLED=false}';
 
     /**
      * The console command description.
@@ -25,8 +25,13 @@ class SyncOltDatabase extends Command
     /**
      * Execute the console command.
      */
-    public function handle(OltSyncService $syncService)
+    public function handle(OltSyncService $syncService): int
     {
+        if (!$this->option('force') && !config('olt.auto_sync_enabled', false)) {
+            $this->info('OLT sync dilewati karena OLT_AUTO_SYNC_ENABLED=false. Gunakan --force untuk menjalankan manual.');
+            return self::SUCCESS;
+        }
+
         $oltId = $this->option('olt');
 
         if ($oltId) {

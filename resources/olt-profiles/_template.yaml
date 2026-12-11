@@ -1,0 +1,50 @@
+# Template Profil Vendor OLT (file berawalan '_' diabaikan oleh registry)
+id: vendor_family_v1
+name: "Vendor Model Series (v1.x)"
+vendor: VENDOR
+family: SERIES
+models:
+  - MODEL-A
+firmware_range: "*"
+is_fake: false
+verified: false
+source: "device-capture:YYYY-MM-DD" # WAJIB diisi jika ada OID vendor atau command CLI
+driver_class: null
+
+match:
+  sys_object_id_prefix: ""
+  sys_descr_regex: ""
+  show_version_regex: ""
+
+protocols:
+  system_info: snmp
+  pon_ports: snmp
+  onu_list: snmp
+  onu_details: snmp
+  bandwidth_usage: snmp
+  alarms: null
+  temperature: null
+  fan_speed: null
+  power_supply: null
+  discover_unconfigured: null
+  provision_onu: null
+  reboot_onu: null
+  unregister_onu: null
+  apply_service_config: null
+
+port_format:
+  pon_template: "pon-{frame}/{slot}/{port}"
+  onu_template: "pon-{frame}/{slot}/{port}:{onu_id}"
+  default_frame: 1
+
+cli:
+  prompt_regex: "/[>#]\\s*$/m"
+  pagination_command: null
+  commands: {}
+
+snmp:
+  oids: {}
+
+status_map:
+  onu: {}
+  pon_port: {}

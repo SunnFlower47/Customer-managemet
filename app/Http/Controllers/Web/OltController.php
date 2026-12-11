@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Web;
 use App\Http\Controllers\Web\BaseController;
 use App\Models\Olt;
 use App\Services\OltMonitoringService;
+use App\Services\Olt\Profiles\OltProfileRegistry;
 use App\Services\OltDriverFactory;
 use Illuminate\Http\Request;
 
@@ -69,7 +70,8 @@ class OltController extends BaseController
     public function create()
     {
         $supportedVendors = OltDriverFactory::getSupportedVendors();
-        return view('olts.create', compact('supportedVendors'));
+        $availableProfiles = app(OltProfileRegistry::class)->all();
+        return view('olts.create', compact('supportedVendors', 'availableProfiles'));
     }
 
     /**
@@ -110,6 +112,7 @@ class OltController extends BaseController
                 'snmp_version' => 'nullable|in:1,2c,3',
                 'vendor' => 'nullable|string|max:255',
                 'model' => 'nullable|string|max:255',
+                'profile_id' => 'nullable|string|max:100',
                 'connection_type' => 'required|in:snmp,telnet,ssh,api',
                 'latitude' => 'nullable|numeric|between:-90,90',
                 'longitude' => 'nullable|numeric|between:-180,180',
@@ -170,7 +173,9 @@ class OltController extends BaseController
             $monitoringData = $this->monitoringService->monitor($olt, true);
         }
 
-        return view('olts.show', compact('olt', 'monitoringData'));
+        $capabilities = OltDriverFactory::capabilitiesFor($olt);
+
+        return view('olts.show', compact('olt', 'monitoringData', 'capabilities'));
     }
 
     /**
@@ -179,7 +184,8 @@ class OltController extends BaseController
     public function edit(Olt $olt)
     {
         $supportedVendors = OltDriverFactory::getSupportedVendors();
-        return view('olts.edit', compact('olt', 'supportedVendors'));
+        $availableProfiles = app(OltProfileRegistry::class)->all();
+        return view('olts.edit', compact('olt', 'supportedVendors', 'availableProfiles'));
     }
 
     /**
@@ -200,6 +206,7 @@ class OltController extends BaseController
             'snmp_version' => 'nullable|in:1,2c,3',
             'vendor' => 'nullable|string|max:255',
             'model' => 'nullable|string|max:255',
+            'profile_id' => 'nullable|string|max:100',
             'connection_type' => 'required|in:snmp,telnet,ssh,api',
             'latitude' => 'nullable|numeric|between:-90,90',
             'longitude' => 'nullable|numeric|between:-180,180',

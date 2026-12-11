@@ -28,12 +28,16 @@ class OnuProvisioningService
         foreach ($olts as $olt) {
             try {
                 $driver = OltDriverFactory::create($olt);
-                $items = $driver->discoverUnconfiguredOnus();
+                if (!$driver->getCapabilities()->supports('discover_unconfigured')) {
+                    continue;
+                }
+                $discoverResult = $driver->discoverUnconfiguredOnus();
+                $items = $discoverResult->success && is_array($discoverResult->data) ? $discoverResult->data : [];
                 foreach ($items as $item) {
                     $result[] = array_merge([
                         'olt_id' => $olt->id,
                         'olt_name' => $olt->nama,
-                    ], $item);
+                    ], (array) $item);
                 }
             } catch (Throwable $e) {
                 Log::warning('Failed to fetch unconfigured ONUs', [
@@ -55,12 +59,14 @@ class OnuProvisioningService
 
         try {
             $driver = OltDriverFactory::create($olt);
-            $driverResponse = $driver->provisionOnu($data);
+            $driverResult = $driver->provisionOnu($data);
+            $driverResponse = $driverResult->toArray();
 
-            if (isset($driverResponse['success']) && $driverResponse['success'] === false) {
+            if (!$driverResult->success) {
                 return [
                     'success' => false,
-                    'message' => $driverResponse['message'] ?? 'Registrasi ONU gagal di perangkat.',
+                    'status' => $driverResult->status,
+                    'message' => $driverResult->message ?: 'Registrasi ONU tidak didukung / gagal di perangkat.',
                 ];
             }
         } catch (Throwable $e) {

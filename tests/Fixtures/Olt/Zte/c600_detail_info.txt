@@ -1,0 +1,8 @@
+# third-party-sample | Source: KusumaVisionNMS (fe3425594f5492ede41f8cf644e843459320c732) tests/Unit/ZteOnuDetailTest.php:95-117 | License: MIT | Test-only fixture
+ONU interface:          gpon_onu-1/5/10:30
+  Name:                 ********
+  Type:                 EG8021V5
+  Admin state:          enable
+  Phase state:          DyingGasp
+  Serial number:        HWTC190A7EB8
+  ONU Distance:         2809m

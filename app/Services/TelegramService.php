@@ -47,6 +47,24 @@ class TelegramService
     }
 
     /**
+     * Register bot command menu via Telegram Bot API setMyCommands.
+     *
+     * @param list<array{command: string, description: string}> $commands
+     */
+    public function setMyCommands(array $commands, ?array $scope = null): array
+    {
+        $payload = [
+            'commands' => array_values($commands),
+        ];
+
+        if ($scope !== null) {
+            $payload['scope'] = $scope;
+        }
+
+        return $this->request('setMyCommands', $payload);
+    }
+
+    /**
      * Send a message to a Telegram chat, splitting payloads larger than 4096 characters.
      */
     public function sendMessage(string|int $chatId, string $text, array $options = []): array
@@ -203,6 +221,15 @@ class TelegramService
                 $response = Http::timeout($timeout)->asJson()->post($url, $payload);
                 $status = $response->status();
                 $json = $response->json();
+                $errorCode = data_get($json, 'error_code');
+
+                Log::debug('[Telegram] Hasil request API.', [
+                    'method' => $method,
+                    'status' => $status,
+                    'ok' => $response->successful() && (bool) data_get($json, 'ok', true),
+                    'error_code' => $errorCode,
+                    'chat_id' => $payload['chat_id'] ?? null,
+                ]);
 
                 if ($response->successful()) {
                     return is_array($json) ? $json : ['ok' => true];
@@ -228,13 +255,15 @@ class TelegramService
                 Log::warning('[Telegram] API mengembalikan error.', [
                     'method' => $method,
                     'status' => $status,
+                    'error_code' => $errorCode,
                     'description' => $this->redactToken((string) data_get($json, 'description', ''), $token),
                 ]);
 
                 return [
                     'ok' => false,
                     'status' => $status,
-                    'description' => data_get($json, 'description', 'Telegram API error'),
+                    'error_code' => $errorCode,
+                    'description' => $this->redactToken((string) data_get($json, 'description', 'Telegram API error'), $token),
                 ];
             } catch (ConnectionException $e) {
                 if ($attempt <= $maxRetries) {
@@ -261,10 +290,12 @@ class TelegramService
 
     protected function redactToken(string $message, string $token): string
     {
-        if ($token === '') {
-            return $message;
+        $redacted = $message;
+
+        if ($token !== '') {
+            $redacted = str_replace([$token, rawurlencode($token)], '[REDACTED]', $redacted);
         }
 
-        return str_replace($token, '[REDACTED]', $message);
+        return (string) preg_replace('/\bbot\d+:[A-Za-z0-9_-]{8,}/', 'bot[REDACTED]', $redacted);
     }
 }

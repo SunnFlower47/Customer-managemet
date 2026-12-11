@@ -2,104 +2,69 @@
 
 namespace App\Contracts;
 
+use App\DataTransferObjects\Olt\DriverCapabilities;
+use App\DataTransferObjects\Olt\DriverResult;
+use App\DataTransferObjects\Olt\OltProfile;
 use App\Models\Onu;
 use App\Models\OnuService;
+use App\ValueObjects\Olt\PonLocation;
 
 interface OltDriverInterface
 {
-    /**
-     * Test connection to OLT
-     */
-    public function testConnection(): array;
+    public function getCapabilities(): DriverCapabilities;
+
+    public function getProfile(): ?OltProfile;
+
+    public function formatPonLocation(PonLocation $location, bool $withOnuId = false): string;
+
+    // Read operations
+    public function testConnection(): DriverResult;
+
+    public function getSystemInfo(): DriverResult;
+
+    public function getPonPorts(): DriverResult;
 
     /**
-     * Get OLT system information
+     * Batch-poll all ONUs from the device in a single pass.
      */
-    public function getSystemInfo(): array;
+    public function pollAllOnus(): DriverResult;
 
-    /**
-     * Get all PON ports status
-     */
-    public function getPonPorts(): array;
+    public function getOnuList(int $card, int $port): DriverResult;
 
-    /**
-     * Get ONU list connected to specific PON port
-     */
-    public function getOnuList(int $card, int $port): array;
+    public function getOnuDetails(string $serialNumber): DriverResult;
 
-    /**
-     * Get ONU details by serial number
-     */
-    public function getOnuDetails(string $serialNumber): array;
+    public function getStatistics(): DriverResult;
 
-    /**
-     * Get OLT statistics (uptime, CPU, memory, etc)
-     */
-    public function getStatistics(): array;
+    public function getBandwidthUsage(?int $card = null, ?int $port = null): DriverResult;
 
-    /**
-     * Get bandwidth usage per port
-     */
-    public function getBandwidthUsage(?int $card = null, ?int $port = null): array;
+    public function getAlarms(): DriverResult;
 
-    /**
-     * Get alarms/errors
-     */
-    public function getAlarms(): array;
+    public function getOnuConfig(string $serialNumber): DriverResult;
 
-    /**
-     * Reboot ONU
-     */
-    public function rebootOnu(string $serialNumber): array;
+    public function discoverUnconfiguredOnus(): DriverResult;
 
-    /**
-     * Reset ONU
-     */
-    public function resetOnu(string $serialNumber): array;
+    public function getOltTemperature(): DriverResult;
 
-    /**
-     * Disable ONU
-     */
-    public function disableOnu(string $serialNumber): array;
+    public function getFanSpeed(): DriverResult;
 
-    /**
-     * Enable ONU
-     */
-    public function enableOnu(string $serialNumber): array;
+    public function getPowerSupplyStatus(): DriverResult;
 
-    /**
-     * Get ONU configuration from OLT
-     */
-    public function getOnuConfig(string $serialNumber): array;
+    // Write operations (gated behind OLT_WRITE_ENABLED=false and capabilities)
+    public function provisionOnu(array $data): DriverResult;
 
-    /**
-     * Configure ONU service (VLAN, WiFi, LAN port, remote access)
-     */
-    public function configureService(Onu $onu, OnuService $service, array $payload = []): array;
+    public function unregisterOnu(string $serialNumber): DriverResult;
 
-    /**
-     * Get OLT temperature in Celsius
-     */
-    public function getOltTemperature(): float;
+    public function rebootOnu(string $serialNumber): DriverResult;
 
-    /**
-     * Get FAN speed (array of fan speeds)
-     */
-    public function getFanSpeed(): array;
+    public function resetOnu(string $serialNumber): DriverResult;
 
-    /**
-     * Get power supply status
-     */
-    public function getPowerSupplyStatus(): array;
+    public function disableOnu(string $serialNumber): DriverResult;
 
-    /**
-     * Clear ONU configuration
-     */
-    public function clearOnuConfig(string $serialNumber): array;
+    public function enableOnu(string $serialNumber): DriverResult;
 
-    /**
-     * Change ONU serial number
-     */
-    public function changeOnuSerialNumber(string $oldSerial, string $newSerial): array;
+    public function applyServiceConfig(Onu $onu, OnuService $service, array $payload = []): DriverResult;
+
+    public function clearOnuConfig(string $serialNumber): DriverResult;
+
+    public function changeOnuSerialNumber(string $oldSerial, string $newSerial): DriverResult;
 }
-

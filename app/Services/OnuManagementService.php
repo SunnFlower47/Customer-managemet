@@ -17,138 +17,106 @@ class OnuManagementService
         try {
             $olt = $onu->olt;
             $driver = OltDriverFactory::create($olt);
-            
-            $result = $driver->rebootOnu($onu->serial_number);
-            
-            if ($result['success']) {
-                $onu->update([
-                    'last_synced_at' => now(),
-                ]);
+
+            $result = $driver->rebootOnu($onu->serial_number)->toArray();
+
+            if (!empty($result['success'])) {
+                $onu->update(['last_synced_at' => now()]);
             }
-            
+
             return $result;
         } catch (\Exception $e) {
             Log::error("Reboot ONU Error [{$onu->serial_number}]: " . $e->getMessage());
-            return [
-                'success' => false,
-                'message' => 'Error: ' . $e->getMessage(),
-            ];
+            return ['success' => false, 'message' => 'Error: ' . $e->getMessage()];
         }
     }
 
-    /**
-     * Reset ONU
-     */
     public function resetOnu(Onu $onu): array
     {
         try {
             $olt = $onu->olt;
             $driver = OltDriverFactory::create($olt);
-            
-            $result = $driver->resetOnu($onu->serial_number);
-            
-            if ($result['success']) {
-                $onu->update([
-                    'last_synced_at' => now(),
-                ]);
+
+            $result = $driver->resetOnu($onu->serial_number)->toArray();
+
+            if (!empty($result['success'])) {
+                $onu->update(['last_synced_at' => now()]);
             }
-            
+
             return $result;
         } catch (\Exception $e) {
             Log::error("Reset ONU Error [{$onu->serial_number}]: " . $e->getMessage());
-            return [
-                'success' => false,
-                'message' => 'Error: ' . $e->getMessage(),
-            ];
+            return ['success' => false, 'message' => 'Error: ' . $e->getMessage()];
         }
     }
 
-    /**
-     * Disable ONU
-     */
     public function disableOnu(Onu $onu): array
     {
         try {
             $olt = $onu->olt;
             $driver = OltDriverFactory::create($olt);
-            
-            $result = $driver->disableOnu($onu->serial_number);
-            
-            if ($result['success']) {
-                $onu->update([
-                    'is_active' => false,
-                    'last_synced_at' => now(),
-                ]);
+
+            $result = $driver->disableOnu($onu->serial_number)->toArray();
+
+            if (!empty($result['success'])) {
+                $onu->update(['is_active' => false, 'last_synced_at' => now()]);
             }
-            
+
             return $result;
         } catch (\Exception $e) {
             Log::error("Disable ONU Error [{$onu->serial_number}]: " . $e->getMessage());
-            return [
-                'success' => false,
-                'message' => 'Error: ' . $e->getMessage(),
-            ];
+            return ['success' => false, 'message' => 'Error: ' . $e->getMessage()];
         }
     }
 
-    /**
-     * Enable ONU
-     */
     public function enableOnu(Onu $onu): array
     {
         try {
             $olt = $onu->olt;
             $driver = OltDriverFactory::create($olt);
-            
-            $result = $driver->enableOnu($onu->serial_number);
-            
-            if ($result['success']) {
-                $onu->update([
-                    'is_active' => true,
-                    'last_synced_at' => now(),
-                ]);
+
+            $result = $driver->enableOnu($onu->serial_number)->toArray();
+
+            if (!empty($result['success'])) {
+                $onu->update(['is_active' => true, 'last_synced_at' => now()]);
             }
-            
+
             return $result;
         } catch (\Exception $e) {
             Log::error("Enable ONU Error [{$onu->serial_number}]: " . $e->getMessage());
-            return [
-                'success' => false,
-                'message' => 'Error: ' . $e->getMessage(),
-            ];
+            return ['success' => false, 'message' => 'Error: ' . $e->getMessage()];
         }
     }
 
-    /**
-     * Get ONU details from OLT
-     */
     public function getOnuDetails(Onu $onu): array
     {
         try {
             $olt = $onu->olt;
             $driver = OltDriverFactory::create($olt);
-            
-            $details = $driver->getOnuDetails($onu->serial_number);
-            
-            // Update ONU with latest data
-            if (!empty($details)) {
-                $onu->update([
-                    'status' => $details['status'] ?? $onu->status,
-                    'rx_power' => $details['rx_power'] ?? $onu->rx_power,
-                    'olt_rx_power' => $details['olt_rx_power'] ?? $onu->olt_rx_power,
-                    'tx_power' => $details['tx_power'] ?? $onu->tx_power,
-                    'ip_address' => $details['ip_address'] ?? $onu->ip_address,
-                    'uptime_seconds' => $details['uptime_seconds'] ?? $onu->uptime_seconds,
-                    'last_synced_at' => now(),
-                ]);
+
+            $res = $driver->getOnuDetails($onu->serial_number);
+            if (!$res->success || empty($res->data)) {
+                return ['success' => false, 'status' => $res->status, 'message' => $res->message];
             }
-            
+
+            $details = $res->data instanceof \App\DataTransferObjects\Olt\OnuData
+                ? $res->data->toArray()
+                : (array) $res->data;
+
+            $onu->update([
+                'status' => $details['status'] ?? $onu->status,
+                'rx_power' => $details['rx_power'] ?? $onu->rx_power,
+                'olt_rx_power' => $details['olt_rx_power'] ?? $onu->olt_rx_power,
+                'tx_power' => $details['tx_power'] ?? $onu->tx_power,
+                'ip_address' => $details['ip_address'] ?? $onu->ip_address,
+                'uptime_seconds' => $details['uptime_seconds'] ?? $onu->uptime_seconds,
+                'last_synced_at' => now(),
+            ]);
+
             return $details;
         } catch (\Exception $e) {
             Log::error("Get ONU Details Error [{$onu->serial_number}]: " . $e->getMessage());
-            return [
-                'error' => $e->getMessage(),
-            ];
+            return ['error' => $e->getMessage()];
         }
     }
 

@@ -384,4 +384,216 @@ class TelegramCommandsAndIsolirConfirmationTest extends TestCase
             ],
         ];
     }
+
+    public function test_partial_search_handles_single_few_inline_picker_many_not_found_and_tagihan_details(): void
+    {
+        $sent = [];
+        Http::fake(function ($req) use (&$sent) {
+            if (str_contains($req->url(), '/sendMessage')) {
+                $sent[] = $req->data();
+            }
+            return Http::response(['ok' => true], 200);
+        });
+
+        $this->makeLinkedUser('admin', 'admin', '500900');
+        [$router, $paket, $p1] = $this->createCustomers();
+
+        // Single unique customer for case-insensitive partial test + tagihan details
+        $budi = Pelanggan::create([
+            'nama' => 'Budi Santoso',
+            'pppoe' => 'budi_s@isp',
+            'alamat' => 'Jl Melati',
+            'no_hp' => '08133333333',
+            'paket_id' => $paket->id,
+            'mikrotik_id' => $router->id,
+            'tanggal_mulai' => now()->subMonths(6),
+            'tanggal_pembayaran' => 15,
+            'status' => 'aktif',
+        ]);
+
+        Pembayaran::create([
+            'kode_pembayaran' => 'PAY-UNPAID-1',
+            'pelanggan_id' => $budi->id,
+            'paket_id' => $paket->id,
+            'bulan_tagihan' => now()->month,
+            'tahun_tagihan' => now()->year,
+            'jumlah' => 175000,
+            'status' => 'belum_bayar',
+        ]);
+
+        for ($m = 1; $m <= 4; $m++) {
+            $past = now()->subMonths($m);
+            Pembayaran::create([
+                'kode_pembayaran' => "PAY-LUNAS-{$m}",
+                'pelanggan_id' => $budi->id,
+                'paket_id' => $paket->id,
+                'bulan_tagihan' => $past->month,
+                'tahun_tagihan' => $past->year,
+                'jumlah' => 175000,
+                'status' => 'lunas',
+                'tanggal_bayar' => $past,
+            ]);
+        }
+
+        // Create 6 customers matching 'warga' for >5 results test
+        for ($i = 1; $i <= 6; $i++) {
+            Pelanggan::create([
+                'nama' => "Warga Blok {$i}",
+                'pppoe' => "warga{$i}@isp",
+                'alamat' => 'Perumahan',
+                'no_hp' => "081900000{$i}",
+                'paket_id' => $paket->id,
+                'mikrotik_id' => $router->id,
+                'tanggal_mulai' => now()->subMonth(),
+                'tanggal_pembayaran' => 10,
+                'status' => 'aktif',
+            ]);
+        }
+
+        $handler = app(TelegramCommandService::class);
+
+        // 1) 1 match (trimmed & case-insensitive partial) -> direct /tagihan detail with package, status, unpaid, total, and last 3 paid
+        $handler->handleUpdate($this->msgUpdate(500900, '/tagihan   BUDI  '));
+        $tagihanText = $sent[0]['text'];
+        $this->assertStringContainsString('Budi Santoso', $tagihanText);
+        $this->assertStringContainsString('budi_s@isp', $tagihanText);
+        $this->assertStringContainsString('Paket 10 Mbps', $tagihanText);
+        $this->assertStringContainsString('AKTIF', $tagihanText);
+        $this->assertStringContainsString('Total Tunggakan', $tagihanText);
+        $this->assertStringContainsString('175.000', $tagihanText);
+        $this->assertStringContainsString('3 Pembayaran Terakhir', $tagihanText);
+        $this->assertSame(3, substr_count($tagihanText, 'Lunas:'));
+
+        // 2) 2-5 matches ('alpha') -> numbered list + inline buttons, then clicking button loads detail
+        $handler->handleUpdate($this->msgUpdate(500900, '/cek alpha'));
+        $this->assertStringContainsString('1. <b>Alpha', $sent[1]['text']);
+        $this->assertNotEmpty($sent[1]['reply_markup']['inline_keyboard'] ?? []);
+        $pickCallback = $sent[1]['reply_markup']['inline_keyboard'][0][0]['callback_data'];
+        $this->assertStringStartsWith('pick:cek:', $pickCallback);
+
+        $handler->handleUpdate($this->callbackUpdate(500900, "pick:cek:{$p1->id}", 'cb-pick-1', 701));
+        $this->assertStringContainsString('INFO PELANGGAN', $sent[2]['text']);
+        $this->assertStringContainsString('alpha1@isp', $sent[2]['text']);
+
+        // 3) >5 matches ('warga') -> asks for more specific keyword, no inline buttons
+        $handler->handleUpdate($this->msgUpdate(500900, '/cek warga'));
+        $this->assertStringContainsString('lebih dari 5 hasil', $sent[3]['text']);
+        $this->assertArrayNotHasKey('reply_markup', $sent[3]);
+
+        // 4) 0 matches with >40-char query -> truncated to 40 chars + explains search fields + example
+        $longQuery = str_repeat('x', 55);
+        $handler->handleUpdate($this->msgUpdate(500900, "/cek {$longQuery}"));
+        $this->assertStringContainsString(str_repeat('x', 40) . '...', $sent[4]['text']);
+        $this->assertStringNotContainsString(str_repeat('x', 45), $sent[4]['text']);
+        $this->assertStringContainsString('username PPPoE atau nama', $sent[4]['text']);
+        $this->assertStringContainsString('Contoh:', $sent[4]['text']);
+
+        // 5) Empty argument -> usage instructions
+        $handler->handleUpdate($this->msgUpdate(500900, '/tagihan'));
+        $this->assertStringContainsString('Cara pakai:', $sent[5]['text']);
+    }
+
+    public function test_isolir_candidate_picked_from_list_still_requires_two_step_confirmation(): void
+    {
+        $sent = [];
+        $edited = [];
+        Http::fake(function ($req) use (&$sent, &$edited) {
+            if (str_contains($req->url(), '/sendMessage')) {
+                $sent[] = $req->data();
+            } elseif (str_contains($req->url(), '/editMessageText')) {
+                $edited[] = $req->data();
+            }
+            return Http::response(['ok' => true], 200);
+        });
+
+        $this->makeLinkedUser('admin', 'admin', '500910');
+        [$router, , $p1] = $this->createCustomers();
+
+        $mtMock = Mockery::mock(MikrotikService::class);
+        $mtMock->shouldReceive('getPppoeSecret')
+            ->once()
+            ->with(Mockery::on(fn ($r) => $r->id === $router->id), $p1->pppoe)
+            ->andReturn(['.id' => '*99', 'name' => $p1->pppoe, 'profile' => 'paket10m', 'disabled' => 'false']);
+        $mtMock->shouldReceive('isolateUser')
+            ->once()
+            ->with(Mockery::on(fn ($r) => $r->id === $router->id), $p1->pppoe, 'ISOLIR')
+            ->andReturn(['success' => true]);
+        $mtMock->shouldReceive('disconnect')->once();
+        $this->app->instance(MikrotikService::class, $mtMock);
+
+        $handler = app(TelegramCommandService::class);
+
+        // Step 1: partial search -> offers inline candidate buttons, NO confirmation token yet, NO isolir execution
+        $handler->handleUpdate($this->msgUpdate(500910, '/isolir alpha telat bayar'));
+        $this->assertCount(1, $sent);
+        $this->assertDatabaseCount('telegram_confirmations', 0);
+        $this->assertSame('aktif', $p1->fresh()->status);
+
+        // Step 2: picking candidate from list -> opens 2-step confirmation (creates token), STILL NO isolir execution
+        $handler->handleUpdate($this->callbackUpdate(500910, "pick:isolir:{$p1->id}", 'cb-pick-iso', 801));
+        $this->assertCount(2, $sent);
+        $this->assertStringContainsString('KONFIRMASI ISOLIR', $sent[1]['text']);
+        $this->assertStringContainsString('telat bayar', $sent[1]['text']);
+        $this->assertDatabaseCount('telegram_confirmations', 1);
+        $this->assertSame('aktif', $p1->fresh()->status);
+
+        // Step 3: clicking confirm token -> NOW executes isolir
+        $conf = TelegramConfirmation::first();
+        $handler->handleUpdate($this->callbackUpdate(500910, "iso:confirm:{$conf->token}", 'cb-confirm-iso', 802));
+        $this->assertSame('isolir', $p1->fresh()->status);
+        $this->assertNotEmpty($edited);
+    }
+
+    public function test_help_displays_commands_dynamically_by_spatie_permissions_and_set_commands_cli(): void
+    {
+        $sent = [];
+        $registeredCommands = null;
+        Http::fake(function ($req) use (&$sent, &$registeredCommands) {
+            if (str_contains($req->url(), '/sendMessage')) {
+                $sent[] = $req->data();
+            } elseif (str_contains($req->url(), '/setMyCommands')) {
+                $registeredCommands = $req->data()['commands'] ?? [];
+            }
+            return Http::response(['ok' => true], 200);
+        });
+
+        $handler = app(TelegramCommandService::class);
+
+        // 1) Unlinked chat sees ONLY /start, /help, /link
+        $handler->handleUpdate($this->msgUpdate(999111, '/help'));
+        $this->assertStringContainsString('/start', $sent[0]['text']);
+        $this->assertStringContainsString('/help', $sent[0]['text']);
+        $this->assertStringContainsString('/link', $sent[0]['text']);
+        $this->assertStringNotContainsString('/status', $sent[0]['text']);
+        $this->assertStringNotContainsString('/isolir', $sent[0]['text']);
+
+        // 2) Linked user with ONLY view-pelanggan sees /cek, NOT /status, /onu, /tagihan, /isolir
+        $limitedUser = User::factory()->create(['aktif' => true]);
+        $limitedUser->givePermissionTo('view-pelanggan');
+        $limitedUser->telegram_chat_id = '500920';
+        $limitedUser->save();
+
+        $handler->handleUpdate($this->msgUpdate(500920, '/help'));
+        $this->assertStringContainsString('/cek', $sent[1]['text']);
+        $this->assertStringNotContainsString('/status', $sent[1]['text']);
+        $this->assertStringNotContainsString('/onu', $sent[1]['text']);
+        $this->assertStringNotContainsString('/tagihan', $sent[1]['text']);
+        $this->assertStringNotContainsString('/isolir', $sent[1]['text']);
+
+        // 3) Linked admin sees all operational & isolir commands
+        $this->makeLinkedUser('admin', 'admin', '500921');
+        $handler->handleUpdate($this->msgUpdate(500921, '/help'));
+        foreach (['/status', '/cek', '/onu', '/tagihan', '/isolir', '/unisolir'] as $cmd) {
+            $this->assertStringContainsString($cmd, $sent[2]['text']);
+        }
+
+        // 4) php artisan telegram:set-commands registers command list via setMyCommands
+        $this->artisan('telegram:set-commands')
+            ->expectsOutputToContain('berhasil didaftarkan')
+            ->assertExitCode(0);
+
+        $this->assertIsArray($registeredCommands);
+        $names = collect($registeredCommands)->pluck('command')->all();
+        $this->assertSame(['start', 'help', 'link', 'status', 'cek', 'onu', 'tagihan', 'isolir', 'unisolir'], $names);
+    }
 }

@@ -82,7 +82,8 @@ class OltApiController extends Controller
     {
         try {
             $driver = OltDriverFactory::create($onu->olt);
-            $bandwidthUsage = $driver->getBandwidthUsage($onu->card, $onu->port);
+            $bwRes = $driver->getBandwidthUsage($onu->card, $onu->port);
+            $bandwidthUsage = $bwRes->success && is_array($bwRes->data) ? $bwRes->data : [];
 
             $currentData = !empty($bandwidthUsage) ? $bandwidthUsage[0] : [
                 'download' => 0,

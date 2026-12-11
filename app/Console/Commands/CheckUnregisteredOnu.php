@@ -13,7 +13,7 @@ class CheckUnregisteredOnu extends Command
      *
      * @var string
      */
-    protected $signature = 'olts:check-unregistered';
+    protected $signature = 'olts:check-unregistered {--force : Jalankan meskipun OLT_AUTO_SYNC_ENABLED=false}';
 
     /**
      * The console command description.
@@ -25,8 +25,13 @@ class CheckUnregisteredOnu extends Command
     /**
      * Execute the console command.
      */
-    public function handle()
+    public function handle(): int
     {
+        if (!$this->option('force') && !config('olt.auto_sync_enabled', false)) {
+            $this->info('OLT unregistered discovery dilewati karena OLT_AUTO_SYNC_ENABLED=false. Gunakan --force untuk menjalankan manual.');
+            return self::SUCCESS;
+        }
+
         $this->info('Checking for unregistered ONUs...');
         
         $olts = Olt::active()->get();
@@ -39,5 +44,6 @@ class CheckUnregisteredOnu extends Command
         }
         
         $this->info('Auto-discovery jobs dispatched.');
+        return self::SUCCESS;
     }
 }

@@ -3,151 +3,89 @@
 return [
     /*
     |--------------------------------------------------------------------------
-    | OLT Vendor Configurations
+    | Standard Common MIB OIDs (Vendor-Neutral RFC Standards Only)
     |--------------------------------------------------------------------------
-    |
-    | Konfigurasi untuk setiap vendor OLT termasuk OID SNMP, parameter
-    | koneksi, dan setting khusus per vendor.
-    |
+    | Only SNMPv2-MIB and IF-MIB OIDs belong in PHP configuration.
+    | Vendor-specific OIDs MUST live strictly in verified profile YAML files.
     */
+    'standard_oids' => [
+        'sysDescr' => '1.3.6.1.2.1.1.1.0',
+        'sysObjectID' => '1.3.6.1.2.1.1.2.0',
+        'sysUpTime' => '1.3.6.1.2.1.1.3.0',
+        'sysName' => '1.3.6.1.2.1.1.5.0',
 
-    'vendors' => [
-        'zte' => [
-            'c300' => [
-                'driver' => \App\Drivers\ZteC300Driver::class,
-                'connection_types' => ['snmp'],
-                'default_port' => 161,
-                'snmp_oids' => [
-                    'system_description' => '1.3.6.1.2.1.1.1.0',
-                    'system_uptime' => '1.3.6.1.2.1.1.3.0',
-                    'system_name' => '1.3.6.1.2.1.1.5.0',
-                    'pon_port_count' => '1.3.6.1.4.1.3902.1015.1.1.1.1.1.0',
-                    'onu_table' => '1.3.6.1.4.1.3902.1015.1.1.1.1.2',
-                    // Tambahkan OID lainnya sesuai dokumentasi ZTE C300
-                ],
-                'default_snmp_community' => 'public',
-            ],
-            'c320' => [
-                'driver' => \App\Drivers\ZteC320Driver::class,
-                'connection_types' => ['snmp', 'telnet'],
-                'default_port' => 23, // Telnet default
-                'snmp_port' => 161,
-                'snmp_oids' => [
-                    'system_description' => '1.3.6.1.2.1.1.1.0',
-                    'system_uptime' => '1.3.6.1.2.1.1.3.0',
-                    'system_name' => '1.3.6.1.2.1.1.5.0',
-                    // Tambahkan OID C320 spesifik
-                ],
-                'telnet_commands' => [
-                    'show_version' => 'show version',
-                    'show_pon_port' => 'show pon port',
-                    'show_onu' => 'show onu',
-                    'reboot_onu' => 'reboot onu {serial}',
-                    'reset_onu' => 'reset onu {serial}',
-                    'disable_onu' => 'disable onu {serial}',
-                    'enable_onu' => 'enable onu {serial}',
-                ],
-            ],
+        'ifDescr' => '1.3.6.1.2.1.2.2.1.2',
+        'ifName' => '1.3.6.1.2.1.31.1.1.1.1',
+        'ifSpeed' => '1.3.6.1.2.1.2.2.1.5',
+        'ifOperStatus' => '1.3.6.1.2.1.2.2.1.8',
+        'ifInOctets' => '1.3.6.1.2.1.2.2.1.10',
+        'ifOutOctets' => '1.3.6.1.2.1.2.2.1.16',
+        'ifHighSpeed' => '1.3.6.1.2.1.31.1.1.1.15',
+        'ifHCInOctets' => '1.3.6.1.2.1.31.1.1.1.6',
+        'ifHCOutOctets' => '1.3.6.1.2.1.31.1.1.1.10',
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Profile Engine & Migration Compatibility Flags
+    |--------------------------------------------------------------------------
+    */
+    'profiles_path' => resource_path('olt-profiles'),
+    'load_fake_profiles' => (bool) env('OLT_LOAD_FAKE_PROFILES', false),
+
+    // Write operations remain disabled until verified vendor profiles exist
+    'write_enabled' => (bool) env('OLT_WRITE_ENABLED', false),
+
+    // Legacy hardcoded drivers (deprecated) are only used if no profile matches AND flag is true
+    'legacy_drivers_enabled' => (bool) env('OLT_LEGACY_DRIVERS_ENABLED', false),
+
+    // Background polling / sync / auto-discovery must be explicitly enabled
+    'auto_sync_enabled' => (bool) env('OLT_AUTO_SYNC_ENABLED', false),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Transport Settings
+    |--------------------------------------------------------------------------
+    */
+    'transport' => [
+        'snmp' => [
+            'timeout_ms' => (int) env('OLT_SNMP_TIMEOUT_MS', 1500),
+            'retries' => (int) env('OLT_SNMP_RETRIES', 2),
+            'max_walk_oids' => (int) env('OLT_SNMP_MAX_WALK', 2000),
+            // GETBULK max-repetitions MUST always be > 0 (0 causes ~45s hang on ZTE C300 V2.1.0)
+            'max_repetitions' => (int) env('OLT_SNMP_MAX_REPETITIONS', 20),
+            'chunk_size' => (int) env('OLT_SNMP_CHUNK_SIZE', 250),
         ],
-        'huawei' => [
-            'ma5600t' => [
-                'driver' => \App\Drivers\GenericSnmpDriver::class, // Temporary, bisa dibuat driver khusus
-                'connection_types' => ['snmp', 'telnet'],
-                'default_port' => 161,
-                'snmp_oids' => [
-                    'system_description' => '1.3.6.1.2.1.1.1.0',
-                    'system_uptime' => '1.3.6.1.2.1.1.3.0',
-                    // Tambahkan OID Huawei spesifik
-                ],
-                'telnet_commands' => [
-                    'show_version' => 'display version',
-                    'show_pon_port' => 'display pon port',
-                    'show_onu' => 'display ont info',
-                ],
-            ],
+        'telnet' => [
+            'connect_timeout' => (int) env('OLT_TELNET_CONNECT_TIMEOUT', 5),
+            'read_timeout' => (int) env('OLT_TELNET_READ_TIMEOUT', 5),
+            'lock_ttl' => (int) env('OLT_TELNET_LOCK_TTL', 30),
+            'lock_wait' => (int) env('OLT_TELNET_LOCK_WAIT', 5),
         ],
-        'fiberhome' => [
-            'an5516' => [
-                'driver' => \App\Drivers\GenericSnmpDriver::class,
-                'connection_types' => ['snmp'],
-                'default_port' => 161,
-                'snmp_oids' => [
-                    'system_description' => '1.3.6.1.2.1.1.1.0',
-                    'system_uptime' => '1.3.6.1.2.1.1.3.0',
-                    // Tambahkan OID Fiberhome spesifik
-                ],
-            ],
+        'ssh' => [
+            'timeout' => (int) env('OLT_SSH_TIMEOUT', 10),
         ],
     ],
 
-    /*
-    |--------------------------------------------------------------------------
-    | Default Settings
-    |--------------------------------------------------------------------------
-    */
+    'probe' => [
+        'default_max_oids' => (int) env('OLT_PROBE_MAX_OIDS', 2000),
+        'walk_delay_ms' => (int) env('OLT_PROBE_WALK_DELAY_MS', 25),
+        'storage_dir' => 'olt-probe',
+    ],
 
-    'defaults' => [
-        'snmp_community' => 'public',
-        'snmp_timeout' => 1000000, // microseconds (1 second)
-        'snmp_retries' => 3,
-        'telnet_timeout' => 5, // seconds
-        'connection_timeout' => 10, // seconds
+    'verify' => [
+        'default_limit' => (int) env('OLT_VERIFY_DEFAULT_LIMIT', 50),
+        'delay_ms' => (int) env('OLT_VERIFY_DELAY_MS', 25),
+        'max_seconds' => (int) env('OLT_VERIFY_MAX_SECONDS', 60),
+        'storage_dir' => 'olt-verify',
     ],
 
     /*
     |--------------------------------------------------------------------------
-    | Monitoring Settings
+    | Mock Mode Settings (Testing / Local Development Without Hardware)
     |--------------------------------------------------------------------------
     */
-
-    'monitoring' => [
-        'polling_interval' => 30, // seconds
-        'cache_duration' => 30, // seconds
-        'auto_sync_interval' => 300, // 5 minutes
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
-    | RX Power Range Settings
-    |--------------------------------------------------------------------------
-    */
-
-    'rx_power_ranges' => [
-        'excellent' => ['min' => -15, 'max' => -8],
-        'good' => ['min' => -20, 'max' => -15],
-        'fair' => ['min' => -25, 'max' => -20],
-        'poor' => ['min' => -30, 'max' => -25],
-        'critical' => ['min' => -999, 'max' => -30],
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
-    | Mock Mode Settings (UNTUK TESTING SAJA)
-    |--------------------------------------------------------------------------
-    |
-    | Mock mode digunakan untuk testing tanpa OLT fisik.
-    |
-    | ⚠️ PENTING: Matikan mock mode di production!
-    |
-    | Cara mematikan mock mode:
-    | 1. Set OLT_MOCK_MODE=false di .env
-    | 2. Atau set 'mock_mode' => false di config/olt.php
-    | 3. Pastikan tidak ada OLT dengan IP 127.0.0.1 atau localhost
-    | 4. Hapus atau jangan jalankan OltTestDataSeeder di production
-    |
-    */
-
-    'mock_mode' => env('OLT_MOCK_MODE', false),
-
-    /*
-    |--------------------------------------------------------------------------
-    | Mock IP Addresses
-    |--------------------------------------------------------------------------
-    |
-    | IP addresses yang akan otomatis menggunakan mock driver.
-    | Di production, pastikan tidak ada OLT dengan IP ini.
-    |
-    */
+    'mock_mode' => (bool) env('OLT_MOCK_MODE', true),
 
     'mock_ip_addresses' => [
         '127.0.0.1',
@@ -157,15 +95,28 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Realtime Monitoring Configuration
+    | Monitoring & Anti-Flap Configuration
     |--------------------------------------------------------------------------
-    |
-    | Konfigurasi untuk realtime monitoring OLT dan ONU.
-    |
     */
-    'realtime_polling_interval' => env('OLT_REALTIME_POLLING_INTERVAL', 30), // in seconds (10-30 recommended)
-    'temperature_threshold_warning' => env('OLT_TEMPERATURE_THRESHOLD_WARNING', 70.0), // Celsius
-    'temperature_threshold_critical' => env('OLT_TEMPERATURE_THRESHOLD_CRITICAL', 85.0), // Celsius
-    'fan_speed_minimum' => env('OLT_FAN_SPEED_MINIMUM', 2000), // RPM
-];
+    'monitoring' => [
+        'polling_interval' => (int) env('OLT_REALTIME_POLLING_INTERVAL', 30),
+        'rx_polling_interval' => (int) env('OLT_RX_POLLING_INTERVAL', 300),
+        'cache_duration' => (int) env('OLT_CACHE_DURATION', 30),
+        'auto_sync_interval' => (int) env('OLT_AUTO_SYNC_INTERVAL', 300),
+        'sync_lock_ttl' => (int) env('OLT_SYNC_LOCK_TTL', 120),
+        'anti_flap_polls' => (int) env('OLT_ANTI_FLAP_POLLS', 2),
+    ],
 
+    'realtime_polling_interval' => (int) env('OLT_REALTIME_POLLING_INTERVAL', 30),
+    'temperature_threshold_warning' => (float) env('OLT_TEMPERATURE_THRESHOLD_WARNING', 70.0),
+    'temperature_threshold_critical' => (float) env('OLT_TEMPERATURE_THRESHOLD_CRITICAL', 85.0),
+    'fan_speed_minimum' => (int) env('OLT_FAN_SPEED_MINIMUM', 2000),
+
+    'rx_power_ranges' => [
+        'excellent' => ['min' => -15, 'max' => -8],
+        'good' => ['min' => -20, 'max' => -15],
+        'fair' => ['min' => -25, 'max' => -20],
+        'poor' => ['min' => -30, 'max' => -25],
+        'critical' => ['min' => -999, 'max' => -30],
+    ],
+];

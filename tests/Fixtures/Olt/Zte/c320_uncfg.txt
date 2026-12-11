@@ -1,0 +1,4 @@
+# third-party-sample | Source: KusumaVisionNMS (fe3425594f5492ede41f8cf644e843459320c732) tests/Unit/ZteUncfgOnuServiceTest.php:13-24 | License: MIT | Test-only fixture
+OnuIndex                 Sn                  State
+---------------------------------------------------------------------
+gpon-onu_1/2/2:1         ZTEGCD7D2FD6        unknown

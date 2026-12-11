@@ -32,9 +32,15 @@ class SendTelegramAlertJob implements ShouldQueue
     public function handle(TelegramService $telegram): void
     {
         $targets = $this->resolveRecipients();
+        $prefix = trim((string) config('telegram.test_alert_prefix', ''));
+        $body = $this->message;
+
+        if ($prefix !== '' && !str_starts_with($body, $prefix)) {
+            $body = "{$prefix} {$body}";
+        }
 
         foreach ($targets as $chatId) {
-            $telegram->sendMessage($chatId, $this->message, $this->options);
+            $telegram->sendMessage($chatId, $body, $this->options);
         }
     }
 

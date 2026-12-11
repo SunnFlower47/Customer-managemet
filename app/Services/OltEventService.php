@@ -6,6 +6,7 @@ use App\Events\OltRecovered;
 use App\Events\OltUnreachable;
 use App\Models\Olt;
 use App\Models\OltEvent;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 class OltEventService
@@ -97,6 +98,62 @@ class OltEventService
     public function resolveEvent(OltEvent $event): bool
     {
         return $event->update(['resolved_at' => now()]);
+    }
+
+    /**
+     * Evaluate OLT connection health with anti-flap protection before logging connection_lost/restored.
+     */
+    public function recordConnectionStatus(
+        Olt $olt,
+        bool $connected,
+        ?string $error = null,
+        ?int $requiredPolls = null
+    ): ?OltEvent {
+        $threshold = max(1, $requiredPolls ?? (int) config('olt.monitoring.anti_flap_polls', 2));
+        $streakKey = "olt_flap:{$olt->id}:down";
+        $alertedKey = "olt_flap:{$olt->id}:alerted";
+
+        if (!$connected) {
+            $streak = (int) Cache::get($streakKey, 0) + 1;
+            Cache::put($streakKey, $streak, now()->addMinutes(30));
+
+            if ($streak < $threshold || Cache::get($alertedKey)) {
+                return null;
+            }
+
+            Cache::put($alertedKey, true, now()->addHours(24));
+
+            return $this->logEvent(
+                $olt,
+                'connection_lost',
+                'critical',
+                ['error' => $error, 'consecutive_failures' => $streak],
+                'Koneksi ke OLT hilang' . ($error ? ": {$error}" : '')
+            );
+        }
+
+        Cache::forget($streakKey);
+        $wasAlerted = (bool) Cache::pull($alertedKey);
+
+        OltEvent::where('olt_id', $olt->id)
+            ->where('event_type', 'connection_lost')
+            ->whereNull('resolved_at')
+            ->update(['resolved_at' => now()]);
+
+        if ($wasAlerted) {
+            $recovery = $this->logEvent(
+                $olt,
+                'connection_restored',
+                'info',
+                null,
+                'Koneksi ke OLT pulih'
+            );
+            $this->resolveEvent($recovery);
+
+            return $recovery;
+        }
+
+        return null;
     }
 
     /**

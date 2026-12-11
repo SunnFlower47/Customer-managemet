@@ -104,10 +104,12 @@ class OnuController extends BaseController
 
         // Get ONU configuration from OLT (service, LAN ports, WiFi) for auto-detect
         $onuConfig = [];
+        $driverCapabilities = \App\Services\OltDriverFactory::capabilitiesFor($onu->olt);
         try {
             $driver = \App\Services\OltDriverFactory::create($onu->olt);
-            $onuConfig = $driver->getOnuConfig($onu->serial_number);
-        } catch (\Exception $e) {
+            $configResult = $driver->getOnuConfig($onu->serial_number);
+            $onuConfig = $configResult->success && is_array($configResult->data) ? $configResult->data : [];
+        } catch (\Throwable $e) {
             // Ignore error, use existing data
         }
 
@@ -115,11 +117,12 @@ class OnuController extends BaseController
         $bandwidthData = [];
         try {
             $driver = \App\Services\OltDriverFactory::create($onu->olt);
-            $bandwidthUsage = $driver->getBandwidthUsage($onu->card, $onu->port);
+            $bwResult = $driver->getBandwidthUsage($onu->card, $onu->port);
+            $bandwidthUsage = $bwResult->success && is_array($bwResult->data) ? $bwResult->data : [];
             if (!empty($bandwidthUsage)) {
                 $bandwidthData = $bandwidthUsage[0] ?? [];
             }
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             // Use default if error
             $bandwidthData = [
                 'download' => 0,
@@ -150,7 +153,8 @@ class OnuController extends BaseController
             'pelanggans',
             'odps',
             'pelangganOdpMap',
-            'onuConfig'
+            'onuConfig',
+            'driverCapabilities'
         ));
     }
 
@@ -245,10 +249,10 @@ class OnuController extends BaseController
     {
         try {
             $driver = \App\Services\OltDriverFactory::create($onu->olt);
-            $result = $driver->clearOnuConfig($onu->serial_number);
+            $result = $driver->clearOnuConfig($onu->serial_number)->toArray();
 
             // Log user action
-            if ($result['success']) {
+            if (!empty($result['success'])) {
                 $eventService = new \App\Services\OnuEventService();
                 $eventService->logUserAction($onu, 'clear_config', "User melakukan clear config pada ONU {$onu->serial_number}");
             }
@@ -289,9 +293,9 @@ class OnuController extends BaseController
             $newSerial = $request->new_serial_number;
 
             $driver = \App\Services\OltDriverFactory::create($onu->olt);
-            $result = $driver->changeOnuSerialNumber($oldSerial, $newSerial);
+            $result = $driver->changeOnuSerialNumber($oldSerial, $newSerial)->toArray();
 
-            if ($result['success']) {
+            if (!empty($result['success'])) {
                 // Update database
                 $onu->update(['serial_number' => $newSerial]);
 

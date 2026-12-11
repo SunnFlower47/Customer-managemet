@@ -8,6 +8,9 @@ use App\Models\Onu;
 use App\Models\OnuService;
 use App\Support\CliInputValidator;
 
+/**
+ * @deprecated Legacy driver tanpa profil YAML terverifikasi. Dipertahankan sementara untuk kompatibilitas bila OLT_LEGACY_DRIVERS_ENABLED=true.
+ */
 class ZteC320Driver extends BaseOltDriver
 {
     // ZTE C320 menggunakan OID yang sedikit berbeda dari C300

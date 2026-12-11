@@ -136,9 +136,10 @@ class OnuController extends BaseController
         $existingServiceIds = $onu->services->pluck('service_id')->toArray();
         $availableServiceIds = array_diff([1, 2, 3, 4], $existingServiceIds);
 
-        // Include pelanggans with status 'aktif' or 'bayar double' (both are active)
-        $pelanggans = Pelanggan::whereIn('status', ['aktif', 'bayar double'])
-            ->select('id', 'nama', 'pppoe', 'no_hp', 'odp_id')
+        // Include all customers (aktif, bayar double, isolir, nonaktif) so Edit Info search always finds them
+        $pelanggans = Pelanggan::query()
+            ->select('id', 'nama', 'pppoe', 'no_hp', 'odp_id', 'status')
+            ->orderBy('nama')
             ->get();
         $odps = Odp::active()->select('id', 'kode_odp', 'nama')->get();
         $pelangganOdpMap = $pelanggans->pluck('odp_id', 'id');

@@ -137,9 +137,9 @@ $infoItems = [
 $pelangganSearchOptionsModal = $pelanggans->map(function ($pelanggan) {
     return [
         'value' => (string) $pelanggan->id,
-        'label' => $pelanggan->nama,
-        'subtitle' => $pelanggan->pppoe ?? '-',
-        'meta' => $pelanggan->no_hp ?? '',
+        'label' => (string) $pelanggan->nama,
+        'subtitle' => (string) ($pelanggan->pppoe ?? '-'),
+        'meta' => trim(($pelanggan->no_hp ?? '') . ($pelanggan->status ? ' • ' . strtoupper($pelanggan->status) : '')),
         'odp_id' => $pelanggan->odp_id,
     ];
 })->values();
@@ -618,15 +618,18 @@ $pelangganSearchOptionsModal = $pelanggans->map(function ($pelanggan) {
             </div>
             <div class="grid gap-4 md:grid-cols-2">
                 <div data-select-search
-                     data-options='@json($pelangganSearchOptionsModal)'
+                     data-options-script="#onu-pelanggan-search-options"
                      data-odp-select="#modal-odp-select">
                     <label class="block text-xs font-semibold text-gray-700 mb-2">Pelanggan</label>
                     <div class="relative">
-                        <input type="text" class="w-full px-3 py-2.5 text-sm border border-gray-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500" placeholder="Ketik nama / PPPoE" data-select-search-input>
-                        <span class="absolute inset-y-0 right-3 flex items-center text-gray-400"><i class="fas fa-search text-xs"></i></span>
+                        <input type="text" class="w-full px-3 py-2.5 pr-16 text-sm border border-gray-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500" placeholder="Ketik nama, PPPoE, atau No. HP..." data-select-search-input autocomplete="off">
+                        <button type="button" data-select-search-clear class="hidden absolute inset-y-0 right-8 px-1.5 text-gray-400 hover:text-red-500" title="Lepas pelanggan">
+                            <i class="fas fa-times text-xs"></i>
+                        </button>
+                        <span class="absolute inset-y-0 right-3 flex items-center text-gray-400 pointer-events-none"><i class="fas fa-search text-xs"></i></span>
                     </div>
                     <input type="hidden" name="pelanggan_id" value="{{ old('pelanggan_id', $onu->pelanggan_id) }}" data-select-search-value x-ref="infoPelangganSelect" @change="handlePelangganChange($event)">
-                    <div data-select-search-results class="space-y-2 max-h-44 overflow-y-auto mt-2 hidden"></div>
+                    <div data-select-search-results class="space-y-1.5 max-h-48 overflow-y-auto mt-2 hidden"></div>
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-gray-700 mb-2">ODP</label>
@@ -866,91 +869,124 @@ $pelangganSearchOptionsModal = $pelanggans->map(function ($pelanggan) {
 @endsection
 
 @push('scripts')
+<script type="application/json" id="onu-pelanggan-search-options">{!! json_encode($pelangganSearchOptionsModal, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) !!}</script>
 <script>
     document.addEventListener('DOMContentLoaded', () => {
         const initSelectSearch = (wrapper) => {
             const input = wrapper.querySelector('[data-select-search-input]');
             const hiddenInput = wrapper.querySelector('[data-select-search-value]');
             const resultsContainer = wrapper.querySelector('[data-select-search-results]');
-            const optionsData = wrapper.dataset.options ? JSON.parse(wrapper.dataset.options) : [];
+            const clearBtn = wrapper.querySelector('[data-select-search-clear]');
 
-        if (!input || !hiddenInput || !resultsContainer || optionsData.length === 0) {
-            return;
-        }
+            let optionsData = [];
+            try {
+                if (wrapper.dataset.optionsScript) {
+                    const scriptEl = document.querySelector(wrapper.dataset.optionsScript);
+                    optionsData = scriptEl ? JSON.parse(scriptEl.textContent || '[]') : [];
+                } else if (wrapper.dataset.options) {
+                    optionsData = JSON.parse(wrapper.dataset.options);
+                }
+            } catch (err) {
+                console.error('Gagal parse daftar pelanggan:', err);
+                optionsData = [];
+            }
 
-        resultsContainer.classList.add('hidden');
+            if (!input || !hiddenInput || !resultsContainer || optionsData.length === 0) {
+                return;
+            }
 
-            const maxItems = parseInt(wrapper.dataset.maxItems || '6', 10);
+            resultsContainer.classList.add('hidden');
+
+            const maxItems = parseInt(wrapper.dataset.maxItems || '10', 10);
+
+            const updateClearBtn = () => {
+                if (!clearBtn) return;
+                if (hiddenInput.value || input.value.trim() !== '') {
+                    clearBtn.classList.remove('hidden');
+                } else {
+                    clearBtn.classList.add('hidden');
+                }
+            };
 
             const setDisplayValue = (option) => {
                 if (!option) return;
                 const subtitle = option.subtitle ? ` • ${option.subtitle}` : '';
                 input.value = `${option.label}${subtitle}`;
+                updateClearBtn();
             };
 
-        const selectOption = (option) => {
-            hiddenInput.value = option.value;
-            hiddenInput.dispatchEvent(new Event('change'));
-            setDisplayValue(option);
-            resultsContainer.innerHTML = '';
-            resultsContainer.classList.add('hidden');
-        };
-
-        const renderResults = (term = '') => {
-            const normalized = (term || '').toLowerCase();
-
-            if (normalized.length < 2) {
+            const selectOption = (option) => {
+                hiddenInput.value = option.value;
+                hiddenInput.dispatchEvent(new Event('change'));
+                setDisplayValue(option);
                 resultsContainer.innerHTML = '';
                 resultsContainer.classList.add('hidden');
-                return;
+            };
+
+            if (clearBtn) {
+                clearBtn.addEventListener('click', () => {
+                    hiddenInput.value = '';
+                    input.value = '';
+                    hiddenInput.dispatchEvent(new Event('change'));
+                    resultsContainer.innerHTML = '';
+                    resultsContainer.classList.add('hidden');
+                    updateClearBtn();
+                    input.focus();
+                });
             }
 
-            const filtered = optionsData.filter(option => {
-                return [option.label, option.subtitle, option.meta]
-                    .filter(Boolean)
-                    .some(text => text.toLowerCase().includes(normalized));
-            }).slice(0, maxItems);
+            const renderResults = (term = '') => {
+                const normalized = (term || '').trim().toLowerCase();
 
-            resultsContainer.innerHTML = '';
-            resultsContainer.classList.remove('hidden');
+                const filtered = (normalized === ''
+                    ? optionsData
+                    : optionsData.filter(option => {
+                        return [option.label, option.subtitle, option.meta]
+                            .filter(Boolean)
+                            .some(text => String(text).toLowerCase().includes(normalized));
+                    })
+                ).slice(0, maxItems);
 
-            if (filtered.length === 0) {
-                const empty = document.createElement('div');
-                empty.className = 'p-2 text-xs text-gray-400';
-                empty.textContent = 'Tidak ada hasil';
-                resultsContainer.appendChild(empty);
-                return;
-            }
+                resultsContainer.innerHTML = '';
+                resultsContainer.classList.remove('hidden');
 
-            filtered.forEach(option => {
-                const card = document.createElement('div');
-                card.className = 'p-2 text-xs bg-white border border-gray-200 rounded-lg shadow-sm cursor-pointer hover:border-blue-400 hover:bg-blue-50 transition';
-
-                const title = document.createElement('p');
-                title.className = 'font-semibold text-gray-900';
-                title.textContent = option.label;
-                card.appendChild(title);
-
-                if (option.subtitle) {
-                    const subtitle = document.createElement('p');
-                    subtitle.className = 'text-gray-500';
-                    subtitle.textContent = option.subtitle;
-                    card.appendChild(subtitle);
+                if (filtered.length === 0) {
+                    const empty = document.createElement('div');
+                    empty.className = 'p-2.5 text-xs text-gray-400 bg-gray-50 rounded-lg border border-gray-100';
+                    empty.textContent = 'Pelanggan tidak ditemukan';
+                    resultsContainer.appendChild(empty);
+                    return;
                 }
 
-                if (option.meta) {
-                    const meta = document.createElement('p');
-                    meta.className = 'text-gray-400 text-[11px] mt-1';
-                    meta.textContent = option.meta;
-                    card.appendChild(meta);
-                }
+                filtered.forEach(option => {
+                    const card = document.createElement('div');
+                    card.className = 'p-2.5 text-xs bg-white border border-gray-200 rounded-lg shadow-sm cursor-pointer hover:border-blue-400 hover:bg-blue-50 transition';
 
-                card.addEventListener('click', () => selectOption(option));
-                resultsContainer.appendChild(card);
-            });
-        };
+                    const title = document.createElement('p');
+                    title.className = 'font-semibold text-gray-900';
+                    title.textContent = option.label;
+                    card.appendChild(title);
 
-            const debounce = (fn, delay = 250) => {
+                    if (option.subtitle) {
+                        const subtitle = document.createElement('p');
+                        subtitle.className = 'text-gray-600 font-mono text-[11px]';
+                        subtitle.textContent = option.subtitle;
+                        card.appendChild(subtitle);
+                    }
+
+                    if (option.meta) {
+                        const meta = document.createElement('p');
+                        meta.className = 'text-gray-400 text-[11px] mt-0.5';
+                        meta.textContent = option.meta;
+                        card.appendChild(meta);
+                    }
+
+                    card.addEventListener('click', () => selectOption(option));
+                    resultsContainer.appendChild(card);
+                });
+            };
+
+            const debounce = (fn, delay = 150) => {
                 let timeout;
                 return (...args) => {
                     clearTimeout(timeout);
@@ -958,18 +994,23 @@ $pelangganSearchOptionsModal = $pelanggans->map(function ($pelanggan) {
                 };
             };
 
+            input.addEventListener('focus', () => {
+                renderResults(input.value.trim());
+            });
+
             input.addEventListener('input', debounce((event) => {
+                updateClearBtn();
                 renderResults(event.target.value.trim());
-            }, 250));
+            }, 150));
 
             if (hiddenInput.value) {
                 const selectedOption = optionsData.find(option => option.value === hiddenInput.value);
                 if (selectedOption) {
                     setDisplayValue(selectedOption);
                 }
+            } else {
+                updateClearBtn();
             }
-
-            renderResults();
         };
 
         document.querySelectorAll('[data-select-search]').forEach(initSelectSearch);

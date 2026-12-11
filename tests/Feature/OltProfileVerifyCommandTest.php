@@ -5,6 +5,9 @@ namespace Tests\Feature;
 use App\Contracts\Olt\SnmpClientInterface;
 use App\Contracts\Olt\TelnetClientInterface;
 use App\Models\Olt;
+use App\Models\Onu;
+use App\Models\Paket;
+use App\Models\Pelanggan;
 use App\Models\User;
 use App\Services\Olt\Profiles\ProfileDataMapper;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -207,5 +210,65 @@ class OltProfileVerifyCommandTest extends TestCase
             ->assertSee('Profil: zte_c600_titan')
             ->assertSee('Manual')
             ->assertSee('Confidence:');
+    }
+
+    public function test_onu_show_edit_info_search_handles_apostrophe_names_and_isolir_customers(): void
+    {
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+        Permission::findOrCreate('view-onu', 'web');
+        Permission::findOrCreate('manage-onu', 'web');
+
+        $user = User::factory()->create();
+        $user->givePermissionTo(['view-onu', 'manage-onu']);
+
+        $paket = Paket::create([
+            'nama_paket' => 'PAKET 10M',
+            'harga' => 150000,
+            'aktif' => true,
+        ]);
+
+        // Name with apostrophe & status 'isolir' that previously broke data-options='...' and status filter
+        Pelanggan::create([
+            'nama' => "Ma'ruf Sa'adah",
+            'pppoe' => 'maruf@ciater',
+            'alamat' => 'Kp Ciater',
+            'no_hp' => '081234567890',
+            'paket_id' => $paket->id,
+            'tanggal_mulai' => now()->toDateString(),
+            'tanggal_pembayaran' => 10,
+            'status' => 'isolir',
+        ]);
+
+        $olt = Olt::create([
+            'kode_olt' => 'OLT-ONU-UI',
+            'nama' => 'OLT ONU Test',
+            'ip_address' => '127.0.0.1',
+            'port' => 161,
+            'vendor' => 'ZTE',
+            'model' => 'C320',
+            'connection_type' => 'snmp',
+            'status' => 'online',
+        ]);
+
+        $onu = Onu::create([
+            'olt_id' => $olt->id,
+            'serial_number' => 'ZTEG12349999',
+            'nama' => 'ONU Test',
+            'status' => 'online',
+        ]);
+
+        $res = $this->actingAs($user)
+            ->get(route('onus.show', $onu))
+            ->assertOk()
+            ->assertSee('id="onu-pelanggan-search-options"', false)
+            ->assertSee('maruf@ciater');
+
+        // Extract JSON from script tag and ensure valid JSON even with apostrophes
+        preg_match('/<script type="application\/json" id="onu-pelanggan-search-options">(.*?)<\/script>/s', $res->getContent(), $m);
+        $this->assertNotEmpty($m[1] ?? '');
+        $parsed = json_decode($m[1], true);
+        $this->assertIsArray($parsed);
+        $this->assertSame("Ma'ruf Sa'adah", $parsed[0]['label']);
+        $this->assertSame('maruf@ciater', $parsed[0]['subtitle']);
     }
 }

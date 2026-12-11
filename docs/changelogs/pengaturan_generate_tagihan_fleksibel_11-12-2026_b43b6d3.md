@@ -45,7 +45,7 @@ Memperbaiki seluruh temuan audit sistem generate tagihan dan menambahkan tab **T
 - `app/Http/Controllers/Web/SettingController.php` — Mengirim `billingSettings` & `billingSchemaReady` ke view Settings.
 - `routes/console.php` — 1 jadwal tunggal `bills:generate-smart` harian `08:00` + `withoutOverlapping()`.
 - `routes/web.php` — Route `PUT /settings/billing` dan `POST /settings/billing/run-now` di dalam middleware `permission:manage-company-profile`.
-- `resources/views/settings/index.blade.php` — Penambahan tab **Tagihan** lengkap dengan panduan cronjob server.
+- `resources/views/settings/index.blade.php` — Penambahan tab **Tagihan** lengkap dengan panduan cronjob server serta form dinamis (field *Tanggal Terbit Bulanan* hanya muncul pada mode *Serentak Awal Bulan*, info ringkas muncul pada mode *Bertahap*, *Cutoff Day* hanya muncul saat mode *Prabayar* dicentang, dan banner status muncul saat auto-generate dimatikan).
 
 ---
 

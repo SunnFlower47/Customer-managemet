@@ -971,6 +971,7 @@
                     <div class="rounded-2xl border border-gray-200 bg-gray-50/70 p-4 sm:p-5 space-y-4">
                         <label class="flex items-start gap-3 cursor-pointer">
                             <input type="checkbox"
+                                   id="billing_auto_generate_enabled"
                                    name="auto_generate_enabled"
                                    value="1"
                                    class="mt-1 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500"
@@ -981,7 +982,14 @@
                             </div>
                         </label>
 
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+                        <div id="billing-disabled-notice"
+                             class="{{ ($billingSettings['auto_generate_enabled'] ?? true) ? 'hidden' : '' }} rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-600">
+                            <i class="fas fa-pause-circle mr-1.5 text-slate-400"></i>
+                            Auto-generate via cronjob sedang <strong>nonaktif</strong>. Tagihan hanya akan dibuat saat Anda klik tombol <strong>Generate Tagihan Sekarang</strong> atau dari menu Pembayaran.
+                        </div>
+
+                        <div id="billing-schedule-options"
+                             class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 transition-opacity duration-150 {{ ($billingSettings['auto_generate_enabled'] ?? true) ? '' : 'opacity-60' }}">
                             <div>
                                 <label for="billing_generation_mode" class="block text-sm font-semibold text-gray-700 mb-2">
                                     Mode Penerbitan Tagihan
@@ -996,15 +1004,20 @@
                                         Bertahap Sesuai Tanggal Bayar Pelanggan
                                     </option>
                                 </select>
-                                <p class="text-xs text-gray-500 mt-1.5">
-                                    <strong>Serentak Awal Bulan</strong>: semua pelanggan aktif langsung dapat tagihan mulai tanggal terbit bulanan.
-                                    <strong>Bertahap</strong>: tagihan terbit saat memasuki <code>tanggal_pembayaran</code> masing-masing (aman untuk tgl 29–31 di Februari).
+                                <p id="billing-mode-hint-monthly"
+                                   class="text-xs text-gray-500 mt-1.5 {{ ($billingSettings['generation_mode'] ?? 'monthly_first') === 'monthly_first' ? '' : 'hidden' }}">
+                                    Semua pelanggan aktif langsung dibuatkan tagihan bulan berjalan mulai tanggal terbit bulanan.
+                                </p>
+                                <p id="billing-mode-hint-per-date"
+                                   class="text-xs text-gray-500 mt-1.5 {{ ($billingSettings['generation_mode'] ?? 'monthly_first') === 'per_payment_date' ? '' : 'hidden' }}">
+                                    Tagihan terbit bertahap setiap hari saat memasuki <code>tanggal_pembayaran</code> masing-masing pelanggan (aman untuk tgl 29–31 di Februari).
                                 </p>
                             </div>
 
-                            <div>
+                            <div id="billing-monthly-day-group"
+                                 class="{{ ($billingSettings['generation_mode'] ?? 'monthly_first') === 'monthly_first' ? '' : 'hidden' }}">
                                 <label for="billing_monthly_generate_day" class="block text-sm font-semibold text-gray-700 mb-2">
-                                    Tanggal Terbit Bulanan (Mode Serentak)
+                                    Tanggal Terbit Bulanan
                                 </label>
                                 <input type="number"
                                        id="billing_monthly_generate_day"
@@ -1013,8 +1026,17 @@
                                        max="28"
                                        value="{{ old('monthly_generate_day', $billingSettings['monthly_generate_day'] ?? 1) }}"
                                        class="w-full px-4 py-3 border border-gray-200 rounded-xl bg-white text-sm font-medium focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
-                                       required>
+                                       @required(($billingSettings['generation_mode'] ?? 'monthly_first') === 'monthly_first')>
                                 <p class="text-xs text-gray-500 mt-1.5">Nilai 1–28 (default: 1). Jika cron sempat terlewat pada tanggal tsb, hari berikutnya otomatis catch-up.</p>
+                            </div>
+
+                            <div id="billing-per-date-info"
+                                 class="{{ ($billingSettings['generation_mode'] ?? 'monthly_first') === 'per_payment_date' ? '' : 'hidden' }} rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs text-emerald-900 flex items-start gap-2.5">
+                                <i class="fas fa-calendar-check text-emerald-600 mt-0.5"></i>
+                                <div>
+                                    <p class="font-semibold">Mengikuti Tanggal Bayar per Pelanggan</p>
+                                    <p class="mt-1 text-emerald-800">Tidak perlu mengatur tanggal terbit global. Scheduler mengecek setiap pagi pukul 08:00 WIB dan hanya menerbitkan tagihan pelanggan yang tanggal bayarnya sudah tiba.</p>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -1040,7 +1062,8 @@
                             </div>
                         </label>
 
-                        <div class="max-w-md">
+                        <div id="billing-cutoff-day-group"
+                             class="max-w-md {{ ($billingSettings['bill_new_customer_immediately'] ?? false) ? '' : 'hidden' }}">
                             <label for="new_customer_cutoff_day" class="block text-sm font-semibold text-gray-700 mb-2">
                                 Batas Tanggal Pemasangan / Cutoff Day (Opsional, 1–31)
                             </label>
@@ -1053,7 +1076,7 @@
                                    value="{{ old('new_customer_cutoff_day', $billingSettings['new_customer_cutoff_day'] ?? '') }}"
                                    class="w-full px-4 py-3 border border-gray-200 rounded-xl bg-gray-50 focus:bg-white text-sm font-medium focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500">
                             <p class="text-xs text-gray-500 mt-1.5">
-                                Hanya berlaku jika mode Prabayar aktif. Contoh: isi <strong>20</strong> agar pelanggan yang pasang tanggal 21–31 tidak kena tagihan penuh bulan ini (mulai ditagih bulan depan).
+                                Contoh: isi <strong>20</strong> agar pelanggan yang pasang tanggal 21–31 tidak kena tagihan penuh bulan ini (mulai ditagih bulan depan).
                             </p>
                         </div>
                     </div>
@@ -1349,6 +1372,50 @@ document.addEventListener('DOMContentLoaded', function () {
             showTab(hashTab, { skipSave: true });
         }
     });
+
+    // Dynamic Billing Settings form controls
+    const billingAutoToggle = document.getElementById('billing_auto_generate_enabled');
+    const billingDisabledNotice = document.getElementById('billing-disabled-notice');
+    const billingScheduleOptions = document.getElementById('billing-schedule-options');
+    const billingModeSelect = document.getElementById('billing_generation_mode');
+    const billingMonthlyDayGroup = document.getElementById('billing-monthly-day-group');
+    const billingMonthlyDayInput = document.getElementById('billing_monthly_generate_day');
+    const billingPerDateInfo = document.getElementById('billing-per-date-info');
+    const billingHintMonthly = document.getElementById('billing-mode-hint-monthly');
+    const billingHintPerDate = document.getElementById('billing-mode-hint-per-date');
+    const billingPrepaidToggle = document.getElementById('bill_new_customer_immediately');
+    const billingCutoffGroup = document.getElementById('billing-cutoff-day-group');
+
+    const syncBillingFormVisibility = () => {
+        if (billingAutoToggle && billingDisabledNotice && billingScheduleOptions) {
+            const enabled = billingAutoToggle.checked;
+            billingDisabledNotice.classList.toggle('hidden', enabled);
+            billingScheduleOptions.classList.toggle('opacity-60', !enabled);
+        }
+
+        if (billingModeSelect && billingMonthlyDayGroup && billingPerDateInfo) {
+            const isMonthly = billingModeSelect.value === 'monthly_first';
+            billingMonthlyDayGroup.classList.toggle('hidden', !isMonthly);
+            billingPerDateInfo.classList.toggle('hidden', isMonthly);
+            if (billingHintMonthly) billingHintMonthly.classList.toggle('hidden', !isMonthly);
+            if (billingHintPerDate) billingHintPerDate.classList.toggle('hidden', isMonthly);
+            if (billingMonthlyDayInput) {
+                billingMonthlyDayInput.required = isMonthly;
+                if (!billingMonthlyDayInput.value) {
+                    billingMonthlyDayInput.value = '1';
+                }
+            }
+        }
+
+        if (billingPrepaidToggle && billingCutoffGroup) {
+            billingCutoffGroup.classList.toggle('hidden', !billingPrepaidToggle.checked);
+        }
+    };
+
+    billingAutoToggle?.addEventListener('change', syncBillingFormVisibility);
+    billingModeSelect?.addEventListener('change', syncBillingFormVisibility);
+    billingPrepaidToggle?.addEventListener('change', syncBillingFormVisibility);
+    syncBillingFormVisibility();
 });
 
 // Role management

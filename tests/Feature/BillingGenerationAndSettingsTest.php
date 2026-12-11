@@ -244,12 +244,13 @@ class BillingGenerationAndSettingsTest extends TestCase
             ->assertSee('Pengaturan Generate Tagihan Bulanan')
             ->assertSee('Tagih Pelanggan Baru di Bulan Pemasangan');
 
-        // Admin updates settings
+        // Admin updates settings including generate_time
         $this->actingAs($admin)
             ->put(route('settings.billing.update'), [
                 'auto_generate_enabled' => '1',
                 'generation_mode' => 'per_payment_date',
                 'monthly_generate_day' => 5,
+                'generate_time' => '06:30',
                 'bill_new_customer_immediately' => '1',
                 'new_customer_cutoff_day' => 18,
                 'include_bayar_double' => '0',
@@ -261,9 +262,11 @@ class BillingGenerationAndSettingsTest extends TestCase
         $this->assertTrue($saved->auto_generate_enabled);
         $this->assertSame('per_payment_date', $saved->generation_mode);
         $this->assertSame(5, $saved->monthly_generate_day);
+        $this->assertSame('06:30', $saved->generate_time);
         $this->assertTrue($saved->bill_new_customer_immediately);
         $this->assertSame(18, $saved->new_customer_cutoff_day);
         $this->assertFalse($saved->include_bayar_double);
+        $this->assertSame('06:30', app(BillingSettingService::class)->getEffective()['generate_time']);
     }
 
     public function test_console_schedule_has_single_non_overlapping_bill_generation_job(): void

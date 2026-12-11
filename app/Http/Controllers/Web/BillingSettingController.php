@@ -22,6 +22,7 @@ class BillingSettingController extends Controller
         $validated = $request->validate([
             'generation_mode' => 'required|in:monthly_first,per_payment_date',
             'monthly_generate_day' => 'required|integer|min:1|max:28',
+            'generate_time' => ['required', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
             'new_customer_cutoff_day' => 'nullable|integer|min:1|max:31',
         ]);
 
@@ -31,6 +32,7 @@ class BillingSettingController extends Controller
             'auto_generate_enabled' => $request->boolean('auto_generate_enabled'),
             'generation_mode' => $validated['generation_mode'],
             'monthly_generate_day' => (int) $validated['monthly_generate_day'],
+            'generate_time' => $validated['generate_time'],
             'bill_new_customer_immediately' => $billNewImmediately,
             'new_customer_cutoff_day' => $billNewImmediately && isset($validated['new_customer_cutoff_day']) && $validated['new_customer_cutoff_day'] !== ''
                 ? (int) $validated['new_customer_cutoff_day']

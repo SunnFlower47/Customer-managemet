@@ -21,6 +21,7 @@ class BillingSetting extends Model
         'auto_generate_enabled',
         'generation_mode',
         'monthly_generate_day',
+        'generate_time',
         'bill_new_customer_immediately',
         'new_customer_cutoff_day',
         'include_bayar_double',

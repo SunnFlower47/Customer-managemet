@@ -978,7 +978,7 @@
                                    @checked($billingSettings['auto_generate_enabled'] ?? true)>
                             <div>
                                 <span class="block text-sm font-semibold text-gray-900">Aktifkan Auto-Generate Tagihan (Cronjob)</span>
-                                <span class="block text-xs text-gray-500 mt-0.5">Saat aktif, scheduler harian (08:00 WIB) otomatis menerbitkan tagihan sesuai mode yang dipilih tanpa duplikasi.</span>
+                                <span class="block text-xs text-gray-500 mt-0.5">Saat aktif, scheduler harian otomatis menerbitkan tagihan pada jam yang ditentukan sesuai mode yang dipilih tanpa duplikasi.</span>
                             </div>
                         </label>
 
@@ -989,7 +989,7 @@
                         </div>
 
                         <div id="billing-schedule-options"
-                             class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 transition-opacity duration-150 {{ ($billingSettings['auto_generate_enabled'] ?? true) ? '' : 'opacity-60' }}">
+                             class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 transition-opacity duration-150 {{ ($billingSettings['auto_generate_enabled'] ?? true) ? '' : 'opacity-60' }}">
                             <div>
                                 <label for="billing_generation_mode" class="block text-sm font-semibold text-gray-700 mb-2">
                                     Mode Penerbitan Tagihan
@@ -1014,6 +1014,19 @@
                                 </p>
                             </div>
 
+                            <div>
+                                <label for="billing_generate_time" class="block text-sm font-semibold text-gray-700 mb-2">
+                                    Jam Eksekusi Otomatis (WIB)
+                                </label>
+                                <input type="time"
+                                       id="billing_generate_time"
+                                       name="generate_time"
+                                       value="{{ old('generate_time', $billingSettings['generate_time'] ?? '08:00') }}"
+                                       class="w-full px-4 py-3 border border-gray-200 rounded-xl bg-white text-sm font-medium focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                                       required>
+                                <p class="text-xs text-gray-500 mt-1.5">Format 24 jam (WIB, default 08:00). Berlaku untuk mode Serentak maupun Bertahap.</p>
+                            </div>
+
                             <div id="billing-monthly-day-group"
                                  class="{{ ($billingSettings['generation_mode'] ?? 'monthly_first') === 'monthly_first' ? '' : 'hidden' }}">
                                 <label for="billing_monthly_generate_day" class="block text-sm font-semibold text-gray-700 mb-2">
@@ -1035,7 +1048,7 @@
                                 <i class="fas fa-calendar-check text-emerald-600 mt-0.5"></i>
                                 <div>
                                     <p class="font-semibold">Mengikuti Tanggal Bayar per Pelanggan</p>
-                                    <p class="mt-1 text-emerald-800">Tidak perlu mengatur tanggal terbit global. Scheduler mengecek setiap pagi pukul 08:00 WIB dan hanya menerbitkan tagihan pelanggan yang tanggal bayarnya sudah tiba.</p>
+                                    <p class="mt-1 text-emerald-800">Tidak perlu tanggal terbit global. Scheduler berjalan setiap hari pada jam eksekusi di atas dan hanya menerbitkan tagihan pelanggan yang tanggal bayarnya sudah tiba.</p>
                                 </div>
                             </div>
                         </div>

@@ -48,6 +48,13 @@ class BillingSettingService
             : (int) config('billing.monthly_generate_day', 1);
         $monthlyDay = max(1, min(28, $monthlyDay));
 
+        $generateTime = $record && !empty($record->generate_time)
+            ? (string) $record->generate_time
+            : (string) config('billing.generate_time', '08:00');
+        if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $generateTime)) {
+            $generateTime = '08:00';
+        }
+
         $cutoffDay = $record
             ? ($record->new_customer_cutoff_day !== null ? (int) $record->new_customer_cutoff_day : null)
             : config('billing.new_customer_cutoff_day');
@@ -62,6 +69,7 @@ class BillingSettingService
                 : (bool) config('billing.auto_generate_enabled', true),
             'generation_mode' => $mode,
             'monthly_generate_day' => $monthlyDay,
+            'generate_time' => $generateTime,
             'bill_new_customer_immediately' => $record
                 ? (bool) $record->bill_new_customer_immediately
                 : (bool) config('billing.bill_new_customer_immediately', false),

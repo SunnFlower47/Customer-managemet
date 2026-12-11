@@ -12,6 +12,7 @@ use App\Models\TelegramConfirmation;
 use App\Models\User;
 use App\Support\BillingDueDateHelper;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 class TelegramCommandService
@@ -27,14 +28,47 @@ class TelegramCommandService
 
     public function handleUpdate(array $update): void
     {
+        $updateId = $update['update_id'] ?? null;
+
         if (isset($update['callback_query']) && is_array($update['callback_query'])) {
+            $chatId = (string) data_get($update, 'callback_query.message.chat.id', data_get($update, 'callback_query.from.id', ''));
+            Log::debug('[Telegram] Update masuk.', [
+                'update_id' => $updateId,
+                'chat_id' => $chatId,
+                'command' => 'callback_query',
+            ]);
             $this->handleCallbackQuery($update['callback_query']);
             return;
         }
 
         if (isset($update['message']) && is_array($update['message'])) {
-            $this->handleMessage($update['message']);
+            $this->handleMessage($update['message'], $updateId);
         }
+    }
+
+    public static function isCommandMessage(array $update): bool
+    {
+        $message = $update['message'] ?? null;
+        if (!is_array($message)) {
+            return false;
+        }
+
+        $text = ltrim((string) data_get($message, 'text', ''));
+
+        return str_starts_with($text, '/');
+    }
+
+    public static function extractCommandName(array $update): ?string
+    {
+        $text = trim((string) data_get($update, 'message.text', ''));
+        if ($text === '' || !str_starts_with($text, '/')) {
+            return isset($update['callback_query']) ? 'callback_query' : null;
+        }
+
+        $parts = preg_split('/\s+/', $text, 2);
+        $rawCommand = strtolower((string) ($parts[0] ?? ''));
+
+        return preg_replace('/@[a-z0-9_]+$/i', '', $rawCommand) ?: $rawCommand;
     }
 
     public static function isLinkCommandInPrivateChat(array $update): bool
@@ -50,7 +84,7 @@ class TelegramCommandService
         return $chatType === 'private' && (bool) preg_match('/^\/link(?:@[A-Za-z0-9_]+)?(?:\s+|$)/i', $text);
     }
 
-    protected function handleMessage(array $message): void
+    protected function handleMessage(array $message, mixed $updateId = null): void
     {
         $chatId = (string) data_get($message, 'chat.id', '');
         $chatType = (string) data_get($message, 'chat.type', '');
@@ -62,15 +96,18 @@ class TelegramCommandService
 
         [$command, $args] = $this->parseCommand($text);
 
+        Log::debug('[Telegram] Update masuk.', [
+            'update_id' => $updateId,
+            'chat_id' => $chatId,
+            'command' => $command,
+        ]);
+
         if ($command === '/link') {
             if ($chatType !== 'private') {
-                $user = User::where('telegram_chat_id', $chatId)->where('aktif', true)->first();
-                if ($user) {
-                    $this->telegram->sendMessage(
-                        $chatId,
-                        '❌ Perintah /link hanya diizinkan di <b>private chat</b> langsung dengan bot.'
-                    );
-                }
+                $this->telegram->sendMessage(
+                    $chatId,
+                    '❌ Perintah /link hanya diizinkan di <b>private chat</b> langsung dengan bot.'
+                );
                 return;
             }
 
@@ -81,7 +118,12 @@ class TelegramCommandService
 
         $user = User::where('telegram_chat_id', $chatId)->where('aktif', true)->first();
         if (!$user) {
-            // Silently ignore unlinked chats
+            if (in_array($command, ['/start', '/help'], true)) {
+                $this->sendUnlinkedGuide($chatId);
+                return;
+            }
+
+            $this->telegram->sendMessage($chatId, 'Akun belum terhubung, gunakan /link KODE.');
             return;
         }
 
@@ -95,6 +137,21 @@ class TelegramCommandService
             '/unisolir' => $this->handleIsolirRequest($chatId, $chatType, $user, 'unisolir', $args),
             default => $this->telegram->sendMessage($chatId, "Perintah tidak dikenal. Ketik /help untuk daftar perintah."),
         };
+    }
+
+    protected function sendUnlinkedGuide(string $chatId): void
+    {
+        $lines = [
+            '🤖 <b>Bot Monitoring & Operasional ISP</b>',
+            'Chat Telegram ini belum terhubung ke akun sistem.',
+            '',
+            '<b>Cara menautkan akun:</b>',
+            '1. Masuk ke dashboard web admin -> <b>Pengaturan -> Telegram</b> (atau buka <code>/telegram/link</code>).',
+            '2. Klik <b>Buat Kode /link Akun Saya</b>.',
+            '3. Kirim perintah <code>/link KODE</code> langsung ke private chat bot ini.',
+        ];
+
+        $this->telegram->sendMessage($chatId, implode("\n", $lines));
     }
 
     protected function handleCallbackQuery(array $callbackQuery): void

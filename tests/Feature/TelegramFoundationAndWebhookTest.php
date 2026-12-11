@@ -92,15 +92,26 @@ class TelegramFoundationAndWebhookTest extends TestCase
                 'message' => ['chat' => ['id' => 111, 'type' => 'private'], 'text' => '/status'],
             ])->assertStatus(401);
 
-        // Valid secret, unlinked chat, non-/link command -> 200 ignored, no job queued
+        // Valid secret, unlinked chat, non-command plain text -> 200 ignored, no job queued
         $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'super-webhook-secret-xyz')
             ->postJson('/api/telegram/webhook', [
-                'message' => ['chat' => ['id' => 111, 'type' => 'private'], 'text' => '/status'],
+                'message' => ['chat' => ['id' => 111, 'type' => 'private'], 'text' => 'halo apa kabar'],
             ])
             ->assertStatus(200)
             ->assertJson(['ok' => true, 'ignored' => true]);
 
         Queue::assertNothingPushed();
+
+        // Valid secret, unlinked chat, /start command -> queued so bot can reply with linking instructions
+        $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'super-webhook-secret-xyz')
+            ->postJson('/api/telegram/webhook', [
+                'update_id' => 9001,
+                'message' => ['chat' => ['id' => 111, 'type' => 'private'], 'text' => '/start'],
+            ])
+            ->assertStatus(200)
+            ->assertJson(['ok' => true]);
+
+        Queue::assertPushed(ProcessTelegramUpdateJob::class, 1);
     }
 
     public function test_webhook_accepts_valid_secret_for_linked_user_and_private_link_command(): void
@@ -214,5 +225,150 @@ class TelegramFoundationAndWebhookTest extends TestCase
 
         $this->assertSame(43, Cache::get('telegram:poll:offset'));
         Http::assertSent(fn ($req) => str_contains($req->url(), '/sendMessage'));
+    }
+
+    public function test_unlinked_chat_receives_linking_guide_for_start_help_and_rejection_for_isolir(): void
+    {
+        config(['telegram.bot_token' => '987654321:SUPER_SECRET_BOT_TOKEN_XYZ']);
+
+        $sent = [];
+        Http::fake(function ($req) use (&$sent) {
+            if (str_contains($req->url(), '/sendMessage')) {
+                $sent[] = $req->data();
+            }
+            return Http::response(['ok' => true, 'result' => ['message_id' => count($sent)]], 200);
+        });
+
+        $handler = app(\App\Services\TelegramCommandService::class);
+
+        // /start from unlinked chat -> replies with linking instructions
+        $handler->handleUpdate([
+            'update_id' => 101,
+            'message' => [
+                'chat' => ['id' => 999888, 'type' => 'private'],
+                'text' => '/start',
+            ],
+        ]);
+
+        // /help from unlinked chat -> replies with linking instructions
+        $handler->handleUpdate([
+            'update_id' => 102,
+            'message' => [
+                'chat' => ['id' => 999888, 'type' => 'private'],
+                'text' => '/help',
+            ],
+        ]);
+
+        // /isolir from unlinked chat -> rejected with one-sentence link prompt, no DB confirmation created
+        $handler->handleUpdate([
+            'update_id' => 103,
+            'message' => [
+                'chat' => ['id' => 999888, 'type' => 'private'],
+                'text' => '/isolir user1@isp tunggakan',
+            ],
+        ]);
+
+        $this->assertCount(3, $sent);
+        $this->assertStringContainsString('/link KODE', $sent[0]['text']);
+        $this->assertStringContainsString('/link KODE', $sent[1]['text']);
+        $this->assertSame('Akun belum terhubung, gunakan /link KODE.', $sent[2]['text']);
+        $this->assertDatabaseCount('telegram_confirmations', 0);
+    }
+
+    public function test_bot_token_never_appears_in_logs_and_debug_logs_record_safe_metadata(): void
+    {
+        $secretToken = '555111222:AAFF_SECRET_TOKEN_NEVER_LOG';
+        config([
+            'telegram.bot_token' => $secretToken,
+            'telegram.retries' => 0,
+        ]);
+
+        $capturedLogs = [];
+        Log::listen(function ($entry) use (&$capturedLogs) {
+            $capturedLogs[] = json_encode([$entry->level, $entry->message, $entry->context]);
+        });
+
+        Http::fake([
+            '*/sendMessage' => Http::response([
+                'ok' => false,
+                'error_code' => 400,
+                'description' => "Bad Request at bot{$secretToken}/sendMessage",
+            ], 400),
+        ]);
+
+        app(\App\Services\TelegramCommandService::class)->handleUpdate([
+            'update_id' => 777,
+            'message' => [
+                'chat' => ['id' => 444555, 'type' => 'private'],
+                'text' => '/start rahasia_argumen',
+            ],
+        ]);
+
+        $joined = implode("\n", $capturedLogs);
+        $this->assertStringNotContainsString($secretToken, $joined);
+        $this->assertStringNotContainsString('rahasia_argumen', $joined);
+        $this->assertStringContainsString('"update_id":777', $joined);
+        $this->assertStringContainsString('"command":"\/start"', $joined);
+        $this->assertStringContainsString('"error_code":400', $joined);
+    }
+
+    public function test_polling_reports_409_webhook_conflict_and_doctor_diagnoses_modes(): void
+    {
+        $secretToken = '777888999:DOCTOR_SECRET_TOKEN_123';
+        config([
+            'telegram.bot_token' => $secretToken,
+            'telegram.mode' => 'polling',
+            'app.url' => 'http://localhost',
+            'queue.default' => 'database',
+        ]);
+
+        // 1. telegram:poll hits 409 Conflict -> prints clear webhook active message
+        Http::fake([
+            '*/getUpdates' => Http::response([
+                'ok' => false,
+                'error_code' => 409,
+                'description' => "Conflict: can't use getUpdates method while webhook is active",
+            ], 409),
+        ]);
+
+        $this->artisan('telegram:poll', ['--once' => true])
+            ->expectsOutputToContain('HTTP 409 Conflict')
+            ->assertExitCode(0);
+
+        // 2. telegram:doctor checks token (not leaked), getMe, getWebhookInfo, and --fix-webhook
+        Http::fake([
+            '*/getMe' => Http::response([
+                'ok' => true,
+                'result' => ['id' => 1234567, 'username' => 'isp_billing_bot'],
+            ], 200),
+            '*/getWebhookInfo' => Http::response([
+                'ok' => true,
+                'result' => [
+                    'url' => 'https://example.test/api/telegram/webhook',
+                    'pending_update_count' => 3,
+                    'last_error_message' => 'Connection timed out',
+                ],
+            ], 200),
+            '*/deleteWebhook' => Http::response(['ok' => true, 'result' => true], 200),
+        ]);
+
+        $this->artisan('telegram:doctor', ['--fix-webhook' => true])
+            ->expectsOutputToContain('TERISI')
+            ->doesntExpectOutputToContain($secretToken)
+            ->expectsOutputToContain('@isp_billing_bot')
+            ->expectsOutputToContain('pending_update_count : 3')
+            ->expectsOutputToContain('Webhook berhasil dihapus')
+            ->assertExitCode(0);
+
+        // 3. telegram:doctor warns when mode=webhook but APP_URL is not public HTTPS
+        config(['telegram.mode' => 'webhook', 'app.url' => 'http://localhost']);
+        Http::fake([
+            '*/getMe' => Http::response(['ok' => true, 'result' => ['id' => 1, 'username' => 'isp_bot']], 200),
+            '*/getWebhookInfo' => Http::response(['ok' => true, 'result' => ['url' => '', 'pending_update_count' => 0]], 200),
+        ]);
+
+        $this->artisan('telegram:doctor')
+            ->expectsOutputToContain('bukan HTTPS publik')
+            ->assertExitCode(0);
     }
 }

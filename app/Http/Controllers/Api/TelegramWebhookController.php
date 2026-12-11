@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\TelegramCommandService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 
 class TelegramWebhookController extends Controller
 {
@@ -36,8 +37,14 @@ class TelegramWebhookController extends Controller
             return response()->json(['ok' => true, 'ignored' => true], 200);
         }
 
-        $isPrivateLink = TelegramCommandService::isLinkCommandInPrivateChat($payload);
-        if (!$isPrivateLink) {
+        Log::debug('[Telegram] Webhook update masuk.', [
+            'update_id' => $payload['update_id'] ?? null,
+            'chat_id' => $chatId,
+            'command' => TelegramCommandService::extractCommandName($payload),
+        ]);
+
+        $isCommand = TelegramCommandService::isCommandMessage($payload);
+        if (!$isCommand) {
             $linked = User::where('telegram_chat_id', $chatId)
                 ->where('aktif', true)
                 ->exists();

@@ -27,7 +27,7 @@ Pembaruan utama:
 ## 2. Daftar File yang Berubah
 
 - **Baru:** `config/portals.php` — Daftar konfigurasi server portal admin/billing.
-- **Baru:** `app/Support/PortalServerHelper.php` — Resolver daftar server, deteksi host aktif, serta helper aman `safeCompanyProfile()` dan `safeWelcomeStats()`.
+- **Baru:** `app/Support/PortalServerHelper.php` — Resolver daftar server, deteksi host aktif, serta helper aman `safeCompanyProfile()` dan `safeWelcomeStats()` (menghindari cache nilai `0` dan bypass cache saat unit test).
 - **Diubah:** `resources/views/welcome.blade.php` — Redesign UI/UX Welcome Page dengan opsi pilih server login.
 - **Diubah:** `resources/views/auth/login.blade.php` — Redesign UI/UX Login Page dengan server switcher & indikator domain aktif.
 - **Baru:** `tests/Feature/WelcomeAndLoginPortalTest.php` — 3 feature test untuk Welcome multi-server, deteksi host aktif, switcher login, dan autentikasi.

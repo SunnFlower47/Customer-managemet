@@ -63,18 +63,23 @@ class PortalServerHelper
     }
 
     /**
-     * Safely load cached public stats for Welcome page.
+     * Safely load public stats for Welcome page without polluting file cache during tests.
      */
     public static function safeWelcomeStats(): array
     {
         try {
-            $totalPelanggan = Schema::hasTable('pelanggans')
-                ? (int) Cache::remember('welcome_total_pelanggan', 3600, fn () => Pelanggan::count())
-                : 0;
+            $hasPelanggans = Schema::hasTable('pelanggans');
+            $hasPakets = Schema::hasTable('pakets');
 
-            $totalPaket = Schema::hasTable('pakets')
-                ? (int) Cache::remember('welcome_total_paket', 3600, fn () => Paket::count())
-                : 0;
+            if (app()->runningUnitTests()) {
+                return [
+                    'total_pelanggan' => $hasPelanggans ? Pelanggan::count() : 0,
+                    'total_paket' => $hasPakets ? Paket::count() : 0,
+                ];
+            }
+
+            $totalPelanggan = self::readPositiveCachedCount('welcome_total_pelanggan', $hasPelanggans, fn () => Pelanggan::count());
+            $totalPaket = self::readPositiveCachedCount('welcome_total_paket', $hasPakets, fn () => Paket::count());
 
             return [
                 'total_pelanggan' => $totalPelanggan,
@@ -86,6 +91,25 @@ class PortalServerHelper
                 'total_paket' => 0,
             ];
         }
+    }
+
+    private static function readPositiveCachedCount(string $cacheKey, bool $tableExists, callable $query): int
+    {
+        if (!$tableExists) {
+            return 0;
+        }
+
+        $cached = Cache::get($cacheKey);
+        if (is_numeric($cached) && (int) $cached > 0) {
+            return (int) $cached;
+        }
+
+        $count = (int) $query();
+        if ($count > 0) {
+            Cache::put($cacheKey, $count, 300);
+        }
+
+        return $count;
     }
 
     private static function normalizeHost(string $host): string

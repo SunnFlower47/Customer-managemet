@@ -231,11 +231,14 @@ class MikrotikController extends Controller
                 ->get()
             : collect();
 
+        $linkableCustomers = $this->getLinkableCustomers();
+
         return view('mikrotik.show', compact(
             'mikrotik',
             'users',
             'routerStats',
             'recentIsolirLogs',
+            'linkableCustomers',
             'search',
             'filter'
         ));
@@ -245,25 +248,118 @@ class MikrotikController extends Controller
      * Show unmapped users (Belum Sinkron)
      * "Aksi Cepat" page
      */
-    public function unmapped(Mikrotik $mikrotik)
+    public function unmapped(Request $request, Mikrotik $mikrotik)
     {
-        $users = $mikrotik->pppoeUsers()
-            ->whereNull('pelanggan_id')
-            ->orderBy('username')
-            ->get();
-            
-        return view('mikrotik.unmapped', compact('mikrotik', 'users'));
+        $search = trim((string) $request->query('search', ''));
+        $query = $mikrotik->pppoeUsers()->whereNull('pelanggan_id');
+
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('username', 'like', "%{$search}%")
+                    ->orWhere('profile', 'like', "%{$search}%")
+                    ->orWhere('remote_address', 'like', "%{$search}%");
+            });
+        }
+
+        $users = $query->orderBy('username')->get();
+        $linkableCustomers = $this->getLinkableCustomers();
+
+        return view('mikrotik.unmapped', compact('mikrotik', 'users', 'linkableCustomers', 'search'));
     }
 
     /**
-     * Create Customer from PPPoE User (Form)
+     * Create Customer from PPPoE User (Redirect to Pelanggan Create with prefill params)
      */
     public function createCustomerFromPppoe(MikrotikPppoeUser $pppoeUser)
     {
         return redirect()->route('pelanggans.create', [
+            'pppoe_user_id' => $pppoeUser->id,
             'mikrotik_id' => $pppoeUser->mikrotik_id,
             'pppoe_username' => $pppoeUser->username,
             'packet_name' => $pppoeUser->profile,
         ]);
+    }
+
+    /**
+     * Link an unmapped PPPoE secret to an existing customer, optionally fixing typo in pelanggan.pppoe.
+     */
+    public function linkCustomer(Request $request, MikrotikPppoeUser $pppoeUser)
+    {
+        $validated = $request->validate([
+            'pelanggan_id' => 'required|exists:pelanggans,id',
+            'update_pppoe' => 'nullable|boolean',
+        ]);
+
+        $updatePppoe = $request->has('update_pppoe') ? $request->boolean('update_pppoe') : true;
+        $pelanggan = Pelanggan::findOrFail((int) $validated['pelanggan_id']);
+        $mikrotik = $pppoeUser->mikrotik;
+
+        if ($updatePppoe && $pelanggan->pppoe !== $pppoeUser->username) {
+            $conflict = Pelanggan::where('pppoe', $pppoeUser->username)
+                ->where('id', '!=', $pelanggan->id)
+                ->first();
+
+            if ($conflict) {
+                return redirect()->back()->with(
+                    'error',
+                    "Tidak dapat memperbarui PPPoE ke '{$pppoeUser->username}' karena sudah digunakan oleh pelanggan lain ({$conflict->nama})."
+                );
+            }
+        }
+
+        $oldPppoe = (string) ($pelanggan->pppoe ?? '');
+
+        DB::transaction(function () use ($pppoeUser, $pelanggan, $mikrotik, $updatePppoe) {
+            // Detach any old PPPoE secret on the same router pointing to this customer if different
+            MikrotikPppoeUser::where('pelanggan_id', $pelanggan->id)
+                ->where('id', '!=', $pppoeUser->id)
+                ->update(['pelanggan_id' => null]);
+
+            $pppoeUser->update(['pelanggan_id' => $pelanggan->id]);
+
+            $pelangganUpdates = [
+                'mikrotik_id' => $pppoeUser->mikrotik_id,
+                'exists_in_mikrotik' => true,
+                'mikrotik_router_name' => $mikrotik?->nama,
+                'mikrotik_profile' => $pppoeUser->profile,
+                'mikrotik_ip' => $pppoeUser->remote_address,
+                'mikrotik_status' => $pppoeUser->is_active ? 'active' : ($pppoeUser->status ?: 'offline'),
+                'mikrotik_last_checked' => now(),
+            ];
+
+            if ($updatePppoe) {
+                $pelangganUpdates['pppoe'] = $pppoeUser->username;
+            }
+
+            $pelanggan->update($pelangganUpdates);
+        });
+
+        $msg = "PPPoE '{$pppoeUser->username}' berhasil ditautkan ke pelanggan {$pelanggan->nama}.";
+        if ($updatePppoe && $oldPppoe !== '' && $oldPppoe !== $pppoeUser->username) {
+            $msg .= " PPPoE pelanggan diperbarui dari '{$oldPppoe}' menjadi '{$pppoeUser->username}'.";
+        }
+
+        return redirect()->back()->with('success', $msg);
+    }
+
+    /**
+     * Load lightweight list of existing customers for quick-link modal (searchable client-side).
+     */
+    protected function getLinkableCustomers()
+    {
+        return Pelanggan::query()
+            ->select(['id', 'nama', 'pppoe', 'no_hp', 'status', 'mikrotik_id'])
+            ->orderByRaw('CASE WHEN mikrotik_id IS NULL THEN 0 ELSE 1 END')
+            ->orderBy('nama')
+            ->get()
+            ->map(fn (Pelanggan $p) => [
+                'id' => $p->id,
+                'nama' => (string) $p->nama,
+                'pppoe' => (string) ($p->pppoe ?? ''),
+                'no_hp' => (string) ($p->no_hp ?? ''),
+                'status' => (string) ($p->status ?? 'aktif'),
+                'has_mikrotik' => $p->mikrotik_id !== null,
+            ])
+            ->values();
     }
 }

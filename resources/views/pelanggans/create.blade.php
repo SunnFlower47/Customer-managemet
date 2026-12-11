@@ -42,6 +42,31 @@
             @if(request('paket_id'))
                 <input type="hidden" name="paket_id" value="{{ request('paket_id') }}">
             @endif
+            @if(!empty($prefillMikrotikId))
+                <input type="hidden" name="mikrotik_id" value="{{ old('mikrotik_id', $prefillMikrotikId) }}">
+            @endif
+            @if(!empty($prefillPppoeUser))
+                <input type="hidden" name="pppoe_user_id" value="{{ old('pppoe_user_id', $prefillPppoeUser->id) }}">
+            @endif
+
+            @if(!empty($prefillPppoe))
+            <div class="rounded-xl bg-indigo-50 border border-indigo-200 p-4 flex items-start gap-3 text-xs text-indigo-900">
+                <i class="fas fa-network-wired text-indigo-600 mt-0.5 text-base"></i>
+                <div>
+                    <p class="font-bold text-sm text-indigo-950">Menambahkan Pelanggan dari PPPoE MikroTik</p>
+                    <p class="mt-0.5">
+                        Username PPPoE <code class="font-mono font-bold bg-white px-1.5 py-0.5 rounded border border-indigo-200">{{ $prefillPppoe }}</code>
+                        @if(!empty($prefillPppoeUser?->mikrotik))
+                            dari router <strong>{{ $prefillPppoeUser->mikrotik->nama }}</strong>
+                        @endif
+                        @if(!empty($prefillProfileName))
+                            (Profile: <code class="font-mono">{{ $prefillProfileName }}</code>)
+                        @endif
+                        sudah terisi otomatis dan akan langsung ditautkan setelah disimpan.
+                    </p>
+                </div>
+            </div>
+            @endif
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <!-- Nama -->
@@ -71,7 +96,7 @@
                         <label for="pppoe" class="block text-sm font-semibold text-gray-700 mb-2">
                             <i class="fas fa-wifi mr-2 text-blue-600"></i>PPPoE
                         </label>
-                        <input type="text" name="pppoe" id="pppoe" value="{{ old('pppoe') }}" required
+                        <input type="text" name="pppoe" id="pppoe" value="{{ old('pppoe', $prefillPppoe ?? '') }}" required
                             class="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition text-sm font-medium bg-gray-50 focus:bg-white @error('pppoe') border-red-500 @enderror"
                             placeholder="Masukkan username PPPoE...">
                         <x-form-error field="pppoe" />
@@ -108,7 +133,7 @@
                             class="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition text-sm font-medium bg-gray-50 focus:bg-white @error('paket_id') border-red-500 @enderror">
                             <option value="">Pilih Paket</option>
                             @foreach($pakets as $paket)
-                                <option value="{{ $paket->id }}" {{ old('paket_id') == $paket->id ? 'selected' : '' }}>
+                                <option value="{{ $paket->id }}" {{ old('paket_id', $matchedPaketId ?? '') == $paket->id ? 'selected' : '' }}>
                                     {{ $paket->nama_paket }} - Rp {{ number_format($paket->harga, 0, ',', '.') }}
                                 </option>
                             @endforeach

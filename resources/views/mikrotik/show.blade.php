@@ -188,10 +188,23 @@
                                     <i class="fas fa-check-circle mr-1"></i>{{ $user->pelanggan->nama }}
                                 </a>
                                 @else
-                                <a href="{{ route('mikrotik.create-customer', $user->id) }}"
-                                   class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-orange-50 text-orange-700 hover:bg-orange-100">
-                                    <i class="fas fa-plus mr-1"></i>Buat Pelanggan
-                                </a>
+                                <div class="inline-flex items-center gap-1.5 flex-wrap">
+                                    <button type="button"
+                                            x-data
+                                            x-on:click="$dispatch('open-link-customer', {
+                                                id: {{ $user->id }},
+                                                username: @js($user->username),
+                                                profile: @js($user->profile ?? ''),
+                                                actionUrl: @js(route('mikrotik.link-customer', $user->id))
+                                            })"
+                                            class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100">
+                                        <i class="fas fa-link mr-1"></i>Tautkan
+                                    </button>
+                                    <a href="{{ route('mikrotik.create-customer', $user->id) }}"
+                                       class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-orange-50 text-orange-700 hover:bg-orange-100">
+                                        <i class="fas fa-plus mr-1"></i>Buat Pelanggan
+                                    </a>
+                                </div>
                                 @endif
                             </td>
                         </tr>
@@ -219,7 +232,20 @@
                         @if($user->pelanggan)
                         <a href="{{ route('pelanggans.show', $user->pelanggan_id) }}" class="text-blue-700 font-semibold">{{ $user->pelanggan->nama }}</a>
                         @else
-                        <a href="{{ route('mikrotik.create-customer', $user->id) }}" class="text-orange-600 font-semibold">+ Buat Pelanggan</a>
+                        <div class="flex items-center gap-3">
+                            <button type="button"
+                                    x-data
+                                    x-on:click="$dispatch('open-link-customer', {
+                                        id: {{ $user->id }},
+                                        username: @js($user->username),
+                                        profile: @js($user->profile ?? ''),
+                                        actionUrl: @js(route('mikrotik.link-customer', $user->id))
+                                    })"
+                                    class="text-indigo-700 font-semibold">
+                                <i class="fas fa-link mr-1"></i>Tautkan
+                            </button>
+                            <a href="{{ route('mikrotik.create-customer', $user->id) }}" class="text-orange-600 font-semibold">+ Buat Pelanggan</a>
+                        </div>
                         @endif
                     </div>
                 </div>
@@ -290,6 +316,7 @@
 </div>
 
 @include('mikrotik.partials.guide-modal')
+@include('mikrotik.partials.link-customer-modal')
 
 @push('scripts')
 <script>

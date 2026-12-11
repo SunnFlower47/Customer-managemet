@@ -88,15 +88,56 @@ class PelangganController extends BaseController
     /**
      * Show the form for creating a new resource.
      */
-    public function create()
+    public function create(Request $request)
     {
         // Store current filter parameters in session before create
-        $currentFilters = request()->only(['search', 'status', 'penagih_id', 'paket_id', 'page']);
+        $currentFilters = $request->only(['search', 'status', 'penagih_id', 'paket_id', 'page']);
         session(['pelanggan_filters' => $currentFilters]);
 
         $pakets = Paket::where('aktif', true)->get();
         $penagihs = Penagih::where('aktif', true)->get();
-        return view('pelanggans.create', compact('pakets', 'penagihs'));
+
+        $prefillPppoeUser = null;
+        if ($request->filled('pppoe_user_id')) {
+            $prefillPppoeUser = \App\Models\MikrotikPppoeUser::with('mikrotik')
+                ->find((int) $request->query('pppoe_user_id'));
+        }
+
+        $prefillPppoe = $prefillPppoeUser?->username
+            ?? trim((string) $request->query('pppoe_username', ''));
+        $prefillMikrotikId = $prefillPppoeUser?->mikrotik_id
+            ?? ($request->filled('mikrotik_id') ? (int) $request->query('mikrotik_id') : null);
+        $prefillProfileName = $prefillPppoeUser?->profile
+            ?? trim((string) $request->query('packet_name', ''));
+
+        // Best-effort auto-select matching Paket based on MikroTik profile name (e.g. PAKET-10M -> PAKET 10 MBPS)
+        $matchedPaketId = null;
+        if ($prefillProfileName !== '') {
+            $normProfile = strtolower(preg_replace('/[^a-z0-9]/i', '', $prefillProfileName));
+            preg_match('/(\d+)\s*m/i', $prefillProfileName, $speedMatch);
+            $speedNum = $speedMatch[1] ?? null;
+
+            foreach ($pakets as $paket) {
+                $normPaket = strtolower(preg_replace('/[^a-z0-9]/i', '', (string) $paket->nama_paket));
+                if ($normPaket === $normProfile || str_contains($normPaket, $normProfile) || str_contains($normProfile, $normPaket)) {
+                    $matchedPaketId = $paket->id;
+                    break;
+                }
+                if ($speedNum !== null && preg_match('/\b' . preg_quote($speedNum, '/') . '\s*mbps\b/i', (string) $paket->nama_paket)) {
+                    $matchedPaketId ??= $paket->id;
+                }
+            }
+        }
+
+        return view('pelanggans.create', compact(
+            'pakets',
+            'penagihs',
+            'prefillPppoeUser',
+            'prefillPppoe',
+            'prefillMikrotikId',
+            'prefillProfileName',
+            'matchedPaketId'
+        ));
     }
 
     /**
@@ -119,9 +160,38 @@ class PelangganController extends BaseController
             'latitude' => 'nullable|numeric|between:-90,90',
             'longitude' => 'nullable|numeric|between:-180,180',
             'odp_id' => 'nullable|exists:odps,id',
+            'mikrotik_id' => 'nullable|exists:mikrotiks,id',
+            'pppoe_user_id' => 'nullable|exists:mikrotik_pppoe_users,id',
         ]);
 
+        $pppoeUserId = $validated['pppoe_user_id'] ?? null;
+        unset($validated['pppoe_user_id']);
+
         $pelanggan = Pelanggan::create($validated);
+
+        // Automatically link corresponding MikroTik PPPoE user if created from MikroTik unmapped flow or exact match
+        $linkedPppoeUser = null;
+        if ($pppoeUserId) {
+            $linkedPppoeUser = \App\Models\MikrotikPppoeUser::with('mikrotik')->find($pppoeUserId);
+        } elseif (!empty($pelanggan->pppoe)) {
+            $linkedPppoeUser = \App\Models\MikrotikPppoeUser::with('mikrotik')
+                ->where('username', $pelanggan->pppoe)
+                ->whereNull('pelanggan_id')
+                ->first();
+        }
+
+        if ($linkedPppoeUser) {
+            $linkedPppoeUser->update(['pelanggan_id' => $pelanggan->id]);
+            $pelanggan->update([
+                'mikrotik_id' => $linkedPppoeUser->mikrotik_id,
+                'exists_in_mikrotik' => true,
+                'mikrotik_router_name' => $linkedPppoeUser->mikrotik?->nama,
+                'mikrotik_profile' => $linkedPppoeUser->profile,
+                'mikrotik_ip' => $linkedPppoeUser->remote_address,
+                'mikrotik_status' => $linkedPppoeUser->is_active ? 'active' : ($linkedPppoeUser->status ?: 'offline'),
+                'mikrotik_last_checked' => now(),
+            ]);
+        }
 
         if ($pelanggan->odp_id) {
             \App\Models\Odp::find($pelanggan->odp_id)?->syncPortTerpakai();
@@ -155,7 +225,11 @@ class PelangganController extends BaseController
         // Clear the stored filters after use
         session()->forget('pelanggan_filters');
 
-        return redirect()->route('pelanggans.index', $redirectParams)->with('success', 'Pelanggan berhasil ditambahkan.');
+        $successMessage = $linkedPppoeUser
+            ? "Pelanggan berhasil ditambahkan dan otomatis ditautkan ke PPPoE '{$linkedPppoeUser->username}'."
+            : 'Pelanggan berhasil ditambahkan.';
+
+        return redirect()->route('pelanggans.index', $redirectParams)->with('success', $successMessage);
     }
 
     /**

@@ -582,6 +582,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('mikrotik/{mikrotik}/test-connection', [App\Http\Controllers\Web\MikrotikController::class, 'testConnection'])->name('mikrotik.test');
         Route::post('mikrotik/{mikrotik}/sync', [App\Http\Controllers\Web\MikrotikController::class, 'sync'])->name('mikrotik.sync');
         Route::get('mikrotik/create-customer/{pppoeUser}', [App\Http\Controllers\Web\MikrotikController::class, 'createCustomerFromPppoe'])->name('mikrotik.create-customer');
+        Route::post('mikrotik/pppoe-users/{pppoeUser}/link-customer', [App\Http\Controllers\Web\MikrotikController::class, 'linkCustomer'])->name('mikrotik.link-customer');
     });
 
     Route::middleware(['permission:view-mikrotik'])->group(function () {

@@ -16,7 +16,7 @@
             </div>
         </div>
         <div class="flex flex-wrap gap-2">
-            <button type="button" x-on:click="$dispatch('open-guide-olt', { tab: 'form' })"
+            <button type="button" x-on:click="$dispatch('open-guide-olt', { tab: 'basics' })"
                     class="px-4 py-2 bg-indigo-50 border border-indigo-200 rounded-xl text-sm font-semibold text-indigo-700 hover:bg-indigo-100 transition">
                 <i class="fas fa-book-open mr-2"></i>Panduan Lengkap
             </button>
@@ -91,6 +91,20 @@
 
         {{-- Right: Contextual Quick Guide Sidebar --}}
         <aside class="space-y-4 lg:sticky lg:top-6">
+            {{-- Info Anti-Bingung OID --}}
+            <div class="bg-indigo-50 border border-indigo-200 rounded-2xl p-4 space-y-2 text-xs text-indigo-950">
+                <p class="font-bold flex items-center gap-1.5">
+                    <i class="fas fa-info-circle text-indigo-600"></i>Tidak Perlu Setting OID di OLT!
+                </p>
+                <p class="text-indigo-900 leading-relaxed">
+                    Semua OID ZTE (C300/C320/C600) sudah tertanam otomatis di profil aplikasi. Kamu cukup <strong>aktifkan SNMPv2c Read-Only</strong> di OLT, isi <strong>IP + Community</strong> di form ini, lalu biarkan Profil = <strong>Auto-detect</strong>.
+                </p>
+                <button type="button" x-on:click="$dispatch('open-guide-olt', { tab: 'basics' })"
+                        class="inline-flex items-center font-bold text-indigo-700 hover:underline">
+                    Baca penjelasan lengkap dari nol &rarr;
+                </button>
+            </div>
+
             <div class="bg-white rounded-2xl border border-gray-200 p-5 shadow-sm space-y-4">
                 <div class="flex items-center gap-2.5">
                     <div class="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">

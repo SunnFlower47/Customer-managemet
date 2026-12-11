@@ -16,7 +16,7 @@
             </div>
         </div>
         <div class="flex flex-wrap gap-2">
-            <button type="button" x-data x-on:click="$dispatch('open-guide-olt', { tab: 'form' })"
+            <button type="button" x-data x-on:click="$dispatch('open-guide-olt', { tab: 'basics' })"
                     class="px-4 py-2.5 bg-indigo-50 border border-indigo-200 text-indigo-700 rounded-xl text-sm font-semibold hover:bg-indigo-100 transition">
                 <i class="fas fa-book-open mr-2"></i>Panduan OLT
             </button>
@@ -27,6 +27,26 @@
             </a>
             @endcan
         </div>
+    </div>
+
+    {{-- Ringkasan Panduan Cepat untuk Pemula --}}
+    <div class="bg-gradient-to-r from-indigo-50 via-blue-50 to-purple-50 border border-indigo-200 rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div class="flex items-start gap-3">
+            <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center flex-shrink-0 mt-0.5">
+                <i class="fas fa-lightbulb"></i>
+            </div>
+            <div class="text-xs text-indigo-950 leading-relaxed">
+                <p class="font-bold text-sm text-indigo-950">Baru pertama kali menyambungkan OLT? Tenang, tidak perlu atur OID!</p>
+                <p class="text-indigo-900 mt-0.5">
+                    Cukup <strong>3 langkah</strong>: (1) Aktifkan <strong>SNMPv2c Read-Only</strong> di OLT &amp; catat IP + Community → (2) Input lewat tombol <strong>Tambah OLT</strong> (biarkan Profil <em>Auto-detect</em>) → (3) Jalankan verifikasi read-only.
+                    <em>Catatan:</em> Untuk baca OLT lokal asli, aplikasi harus 1 jaringan dengan OLT (<strong>VPS + VPN MikroTik</strong> atau <strong>Server Lokal + Cloudflare Tunnel</strong>).
+                </p>
+            </div>
+        </div>
+        <button type="button" x-data x-on:click="$dispatch('open-guide-olt', { tab: 'basics' })"
+                class="px-3.5 py-2 text-xs font-bold bg-white border border-indigo-200 text-indigo-700 rounded-xl hover:bg-indigo-100 whitespace-nowrap transition self-start md:self-center">
+            Buka Panduan Lengkap &rarr;
+        </button>
     </div>
 
     {{-- Statistics Cards --}}

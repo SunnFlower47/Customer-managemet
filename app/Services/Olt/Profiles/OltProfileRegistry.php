@@ -37,7 +37,13 @@ class OltProfileRegistry
 
         $dir = $this->profilesPath ?? (string) config('olt.profiles_path', resource_path('olt-profiles'));
         if (!is_dir($dir)) {
-            return collect();
+            $isStaleCrossOsCachedPath = DIRECTORY_SEPARATOR === '/' && preg_match('/^[A-Za-z]:[\\\\\/]/', $dir) === 1;
+            $fallbackDir = resource_path('olt-profiles');
+            if ($this->profilesPath === null && ($dir === '' || $isStaleCrossOsCachedPath) && is_dir($fallbackDir)) {
+                $dir = $fallbackDir;
+            } else {
+                return collect();
+            }
         }
 
         $profiles = collect();
@@ -86,6 +92,7 @@ class OltProfileRegistry
                 $profiles->put($profile->id, $profile);
             } catch (\Throwable $e) {
                 $this->lastValidationErrors[$path] = [$e->getMessage()];
+                Log::warning("Gagal memuat profil OLT '{$path}': {$e->getMessage()}");
             }
         }
 

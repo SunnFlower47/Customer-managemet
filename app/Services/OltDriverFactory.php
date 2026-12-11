@@ -129,6 +129,17 @@ class OltDriverFactory
             $vendors[$key]['models'] = array_values(array_unique(array_merge($vendors[$key]['models'], $profile->models)));
         }
 
+        // Always keep common ISP OLT vendors selectable (unmatched vendors safely fall back to Generic IF-MIB)
+        foreach (['ZTE', 'Huawei', 'FiberHome', 'VSOL', 'CDATA', 'Hioso', 'BDCOM'] as $standardVendor) {
+            if (!isset($vendors[$standardVendor])) {
+                $vendors[$standardVendor] = [
+                    'models' => ['*'],
+                    'connection_types' => ['snmp', 'telnet'],
+                    'verified' => false,
+                ];
+            }
+        }
+
         $vendors['Generic'] = [
             'models' => ['*'],
             'connection_types' => ['snmp'],

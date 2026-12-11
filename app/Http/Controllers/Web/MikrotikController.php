@@ -3,12 +3,15 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Models\IsolirLog;
 use App\Models\Mikrotik;
 use App\Models\MikrotikPppoeUser;
 use App\Models\Pelanggan;
 use App\Services\MikrotikService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 
 class MikrotikController extends Controller
 {
@@ -20,12 +23,61 @@ class MikrotikController extends Controller
     }
 
     /**
-     * List all routers
+     * MikroTik Operations Dashboard & Router List
      */
     public function index()
     {
-        $routers = Mikrotik::withCount('pppoeUsers')->get();
-        return view('mikrotik.index', compact('routers'));
+        $routers = Mikrotik::withCount([
+            'pppoeUsers',
+            'pppoeUsers as active_pppoe_count' => fn ($q) => $q->where('is_active', true),
+            'pppoeUsers as mapped_pppoe_count' => fn ($q) => $q->whereNotNull('pelanggan_id'),
+            'pppoeUsers as unmapped_pppoe_count' => fn ($q) => $q->whereNull('pelanggan_id'),
+        ])->orderBy('nama')->get();
+
+        $totalPppoe = (int) $routers->sum('pppoe_users_count');
+        $activePppoe = (int) $routers->sum('active_pppoe_count');
+        $mappedPppoe = (int) $routers->sum('mapped_pppoe_count');
+        $unmappedPppoe = (int) $routers->sum('unmapped_pppoe_count');
+
+        $dashboardStats = [
+            'total_routers' => $routers->count(),
+            'online_routers' => $routers->where('connection_status', 'online')->count(),
+            'error_routers' => $routers->where('connection_status', 'error')->count(),
+            'untested_routers' => $routers->filter(fn ($r) => !in_array($r->connection_status, ['online', 'error'], true))->count(),
+            'ssl_routers' => $routers->filter(fn ($r) => $r->shouldUseSsl())->count(),
+            'total_pppoe' => $totalPppoe,
+            'active_pppoe' => $activePppoe,
+            'offline_pppoe' => max(0, $totalPppoe - $activePppoe),
+            'mapped_pppoe' => $mappedPppoe,
+            'unmapped_pppoe' => $unmappedPppoe,
+            'pelanggan_isolir' => Pelanggan::where('status', 'isolir')->count(),
+            'testing_mode' => (bool) config('mikrotik.testing_mode', false),
+            'isolir_mode' => (string) config('mikrotik.isolir.mode', 'profile'),
+            'default_isolir_profile' => (string) config('mikrotik.isolir.profile', 'ISOLIR'),
+        ];
+
+        $profileBreakdown = MikrotikPppoeUser::query()
+            ->select('profile', DB::raw('COUNT(*) as total'))
+            ->whereNotNull('profile')
+            ->where('profile', '!=', '')
+            ->groupBy('profile')
+            ->orderByDesc('total')
+            ->limit(6)
+            ->get();
+
+        $recentIsolirLogs = Schema::hasTable('isolir_logs')
+            ? IsolirLog::with(['pelanggan:id,nama,pppoe', 'mikrotik:id,nama'])
+                ->latest()
+                ->limit(8)
+                ->get()
+            : collect();
+
+        return view('mikrotik.index', compact(
+            'routers',
+            'dashboardStats',
+            'profileBreakdown',
+            'recentIsolirLogs'
+        ));
     }
 
     /**
@@ -137,18 +189,56 @@ class MikrotikController extends Controller
     /**
      * Show detail router and its users
      */
-    public function show(Mikrotik $mikrotik)
+    public function show(Request $request, Mikrotik $mikrotik)
     {
-        // Load relationship for the stats part of the view
-        $mikrotik->load('pppoeUsers');
-        
-        // Paginate users for the table
-        $users = $mikrotik->pppoeUsers()
-            ->with('pelanggan')
-            ->orderBy('username')
-            ->paginate(10);
+        $search = trim((string) $request->query('search', ''));
+        $filter = (string) $request->query('filter', 'all');
 
-        return view('mikrotik.show', compact('mikrotik', 'users'));
+        $routerStats = [
+            'total' => $mikrotik->pppoeUsers()->count(),
+            'active' => $mikrotik->pppoeUsers()->where('is_active', true)->count(),
+            'mapped' => $mikrotik->pppoeUsers()->whereNotNull('pelanggan_id')->count(),
+            'unmapped' => $mikrotik->pppoeUsers()->whereNull('pelanggan_id')->count(),
+        ];
+        $routerStats['offline'] = max(0, $routerStats['total'] - $routerStats['active']);
+
+        $usersQuery = $mikrotik->pppoeUsers()->with('pelanggan');
+
+        if ($search !== '') {
+            $usersQuery->where(function ($q) use ($search) {
+                $q->where('username', 'like', "%{$search}%")
+                    ->orWhere('profile', 'like', "%{$search}%")
+                    ->orWhere('remote_address', 'like', "%{$search}%")
+                    ->orWhereHas('pelanggan', fn ($pq) => $pq->where('nama', 'like', "%{$search}%"));
+            });
+        }
+
+        if ($filter === 'active') {
+            $usersQuery->where('is_active', true);
+        } elseif ($filter === 'offline') {
+            $usersQuery->where('is_active', false);
+        } elseif ($filter === 'unmapped') {
+            $usersQuery->whereNull('pelanggan_id');
+        }
+
+        $users = $usersQuery->orderBy('username')->paginate(15)->withQueryString();
+
+        $recentIsolirLogs = Schema::hasTable('isolir_logs')
+            ? IsolirLog::with('pelanggan:id,nama,pppoe')
+                ->where('mikrotik_id', $mikrotik->id)
+                ->latest()
+                ->limit(6)
+                ->get()
+            : collect();
+
+        return view('mikrotik.show', compact(
+            'mikrotik',
+            'users',
+            'routerStats',
+            'recentIsolirLogs',
+            'search',
+            'filter'
+        ));
     }
     
     /**

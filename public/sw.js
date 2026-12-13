@@ -1,9 +1,9 @@
 /**
- * BCM.net - Service Worker
+ * andri.net - Service Worker
  * Handles PWA caching and offline support
  */
 
-const CACHE_NAME = 'bcm-net-v1';
+const CACHE_NAME = 'andri-net-v1';
 const OFFLINE_URL = '/offline';
 
 // Assets to pre-cache (static shell)

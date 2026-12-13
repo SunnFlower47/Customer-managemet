@@ -500,7 +500,7 @@
                         <label class="block text-sm font-semibold text-gray-700 mb-2">Inisial Perusahaan</label>
                                 <input type="text" name="inisial_perusahaan" value="{{ $companyProfile->inisial_perusahaan ?? '' }}"
                                class="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition duration-200 text-sm font-medium bg-gray-50 focus:bg-white"
-                                       placeholder="Contoh: BCM" maxlength="10">
+                                       placeholder="Contoh: ANDRI" maxlength="10">
                                 <p class="text-xs text-gray-500 mt-1">Inisial untuk logo dan branding (auto-generate jika kosong)</p>
                             </div>
                             <div>

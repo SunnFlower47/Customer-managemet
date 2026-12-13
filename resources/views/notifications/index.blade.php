@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Notifikasi Sistem - BCM WiFi')
+@section('title', 'Notifikasi Sistem - andri.net WiFi')
 
 @section('content')
 <div class="space-y-6 lg:space-y-8">

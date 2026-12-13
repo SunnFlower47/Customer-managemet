@@ -308,7 +308,7 @@ Log::info('API Access', [
 
 For security questions or to report vulnerabilities:
 - Create a private issue on GitHub
-- Contact: security@bcmnet.com
+- Contact: security@andri.net
 - Follow responsible disclosure practices
 
 ---

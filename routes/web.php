@@ -73,9 +73,9 @@ Route::get('/logo/{filename}', function ($filename) {
 // Dynamic PWA Manifest - DISABLED to use static manifest.json
 // Route::get('/manifest.json', function () {
 //     $companyProfile = \App\Models\CompanyProfile::first();
-//     $companyName = $companyProfile->display_name ?? 'BCM.net';
-//     $companyShortName = $companyProfile->short_name ?? 'BCM.net';
-//     $companyInitials = $companyProfile->initials ?? 'BCM';
+//     $companyName = $companyProfile->display_name ?? 'andri.net';
+//     $companyShortName = $companyProfile->short_name ?? 'andri.net';
+//     $companyInitials = $companyProfile->initials ?? 'ANDRI';
 
 //     return response()->json([
 //         'name' => $companyName . ' - WiFi customer management',

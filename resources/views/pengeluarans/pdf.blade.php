@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <title>Laporan Pengeluaran - {{ ($companyProfile ?? \App\Models\CompanyProfile::first())?->display_name ?? 'BCM' }} WiFi Billing</title>
+    <title>Laporan Pengeluaran - {{ ($companyProfile ?? \App\Models\CompanyProfile::first())?->display_name ?? 'andri.net' }} WiFi Billing</title>
     <style>
         body {
             font-family: Arial, sans-serif;
@@ -114,8 +114,8 @@
     <div class="header">
         @php
             $companyProfile = $companyProfile ?? \App\Models\CompanyProfile::first();
-            $companyName = $companyProfile->official_name ?? 'BCM';
-            $companyInitials = $companyProfile->initials ?? 'BCM';
+            $companyName = $companyProfile->official_name ?? 'andri.net';
+            $companyInitials = $companyProfile->initials ?? 'ANDRI';
             $rowOffset = $batchMeta['row_offset'] ?? 0;
             $isBatched = $batchMeta['is_batched'] ?? false;
         @endphp

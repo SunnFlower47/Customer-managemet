@@ -248,7 +248,7 @@ class PembayaranController extends BaseController
                 'chunk_size'   => 500,
                 'zip_limit'    => 2500,
                 'print_stream' => [
-                    'title'    => ($companyProfile->official_name ?? 'BCM') . ' - Laporan Data Pembayaran',
+                    'title'    => ($companyProfile->official_name ?? 'andri.net') . ' - Laporan Data Pembayaran',
                     'subtitle' => 'Data pembayaran pelanggan WiFi',
                     'headers'  => ['No', 'Pelanggan', 'PPPoE', 'Penagih', 'Periode', 'Jumlah', 'Status', 'Tanggal Bayar'],
                     'row_mapper' => function ($p, $no) {

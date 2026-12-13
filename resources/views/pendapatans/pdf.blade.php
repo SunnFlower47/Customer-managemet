@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <title>Laporan Pendapatan - {{ \App\Models\CompanyProfile::first()->display_name ?? 'BCM' }} WiFi Billing</title>
+    <title>Laporan Pendapatan - {{ \App\Models\CompanyProfile::first()->display_name ?? 'andri.net' }} WiFi Billing</title>
     <style>
         body {
             font-family: Arial, sans-serif;
@@ -116,8 +116,8 @@
     <div class="header">
         @php
             $companyProfile = \App\Models\CompanyProfile::first();
-            $companyName = $companyProfile->official_name ?? 'BCM WiFi';
-            $companyInitials = $companyProfile->initials ?? 'BCM';
+            $companyName = $companyProfile->official_name ?? 'andri.net WiFi';
+            $companyInitials = $companyProfile->initials ?? 'ANDRI';
         @endphp
         <h1>{{ $companyName }}</h1>
         <p><strong>Laporan Data Pendapatan Non-Tagihan</strong></p>

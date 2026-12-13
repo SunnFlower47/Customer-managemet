@@ -1,7 +1,7 @@
 {
-    "name": "BCM.net - WiFi customer management",
-    "short_name": "BCM.net",
-    "description": "Sistem manajemen customer WiFi BCM dengan fitur PWA lengkap",
+    "name": "andri.net - WiFi Customer Management",
+    "short_name": "andri.net",
+    "description": "Sistem manajemen customer WiFi andri.net dengan fitur PWA lengkap",
     "start_url": "/dashboard",
     "display": "standalone",
     "background_color": "#ffffff",

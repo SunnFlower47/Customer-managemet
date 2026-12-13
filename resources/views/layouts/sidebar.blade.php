@@ -268,18 +268,20 @@
                         <span>All ONUs</span>
                     </a>
                     @endcan
-                    @can('view-vlan')
-                    <a href="{{ route('vlans.index') }}" class="group flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-lg transition-all duration-200 {{ request()->routeIs('vlans.*') ? 'bg-blue-50 text-blue-600 font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">
-                        <i class="fas fa-tags text-indigo-600 w-4 h-4 flex-shrink-0"></i>
-                        <span>VLAN Database</span>
-                    </a>
-                    @endcan
-                    @can('view-speed-profile')
-                    <a href="{{ route('speed-profiles.index') }}" class="group flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-lg transition-all duration-200 {{ request()->routeIs('speed-profiles.*') ? 'bg-blue-50 text-blue-600 font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">
-                        <i class="fas fa-tachometer-alt text-teal-600 w-4 h-4 flex-shrink-0"></i>
-                        <span>Speed Profiles</span>
-                    </a>
-                    @endcan
+                    @if(config('olt.write_enabled', false))
+                        @can('view-vlan')
+                        <a href="{{ route('vlans.index') }}" class="group flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-lg transition-all duration-200 {{ request()->routeIs('vlans.*') ? 'bg-blue-50 text-blue-600 font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">
+                            <i class="fas fa-tags text-indigo-600 w-4 h-4 flex-shrink-0"></i>
+                            <span>VLAN Database</span>
+                        </a>
+                        @endcan
+                        @can('view-speed-profile')
+                        <a href="{{ route('speed-profiles.index') }}" class="group flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-lg transition-all duration-200 {{ request()->routeIs('speed-profiles.*') ? 'bg-blue-50 text-blue-600 font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">
+                            <i class="fas fa-tachometer-alt text-teal-600 w-4 h-4 flex-shrink-0"></i>
+                            <span>Speed Profiles</span>
+                        </a>
+                        @endcan
+                    @endif
                 </div>
             </div>
             @endcanany

@@ -7,9 +7,11 @@ use App\Models\Onu;
 use App\Models\Pelanggan;
 use App\Models\Odp;
 use App\Models\Olt;
+use App\Services\GenieAcs\GenieAcsSettingService;
 use App\Services\OnuManagementService;
 use App\Services\OltSyncService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 
 class OnuController extends BaseController
 {
@@ -25,7 +27,7 @@ class OnuController extends BaseController
     /**
      * Display a listing of the resource.
      */
-    public function index(Request $request)
+    public function index(Request $request, GenieAcsSettingService $genieAcsSettings)
     {
         $query = Onu::with(['olt', 'ponPort', 'pelanggan', 'odp']);
 
@@ -39,6 +41,18 @@ class OnuController extends BaseController
         // Filters
         if ($request->filled('olt_id')) {
             $query->where('olt_id', $request->olt_id);
+        }
+
+        if ($request->filled('source') && in_array($request->source, ['olt', 'genieacs', 'hybrid'], true)) {
+            $query->where('source', $request->source);
+        }
+
+        if ($request->filled('mapping')) {
+            if ($request->mapping === 'mapped') {
+                $query->whereNotNull('pelanggan_id');
+            } elseif ($request->mapping === 'unmapped') {
+                $query->whereNull('pelanggan_id');
+            }
         }
 
         if ($request->filled('status')) {
@@ -55,11 +69,18 @@ class OnuController extends BaseController
         }
 
         if ($request->filled('search')) {
-            $search = $request->search;
-            $query->where(function($q) use ($search) {
+            $search = trim((string) $request->search);
+            $query->where(function ($q) use ($search) {
                 $q->where('serial_number', 'like', "%{$search}%")
-                  ->orWhere('nama', 'like', "%{$search}%")
-                  ->orWhere('mac_address', 'like', "%{$search}%");
+                    ->orWhere('nama', 'like', "%{$search}%")
+                    ->orWhere('mac_address', 'like', "%{$search}%")
+                    ->orWhere('acs_pppoe_username', 'like', "%{$search}%")
+                    ->orWhere('acs_ssid_24', 'like', "%{$search}%")
+                    ->orWhere('genieacs_device_id', 'like', "%{$search}%")
+                    ->orWhereHas('pelanggan', function ($pq) use ($search) {
+                        $pq->where('nama', 'like', "%{$search}%")
+                            ->orWhere('pppoe', 'like', "%{$search}%");
+                    });
             });
         }
 
@@ -73,6 +94,13 @@ class OnuController extends BaseController
             'online' => Onu::where('status', 'online')->count(),
             'offline' => Onu::where('status', 'offline')->count(),
             'registered' => Onu::where('is_registered', true)->count(),
+            'genieacs' => Schema::hasColumn('onus', 'genieacs_device_id')
+                ? Onu::whereNotNull('genieacs_device_id')->count()
+                : 0,
+            'hybrid' => Schema::hasColumn('onus', 'source')
+                ? Onu::where('source', 'hybrid')->count()
+                : 0,
+            'unmapped' => Onu::whereNull('pelanggan_id')->count(),
         ];
 
         $signalStats = [
@@ -89,45 +117,67 @@ class OnuController extends BaseController
             'warning' => $thresholdWarning,
         ];
 
-        return view('onus.index', compact('onus', 'stats', 'olts', 'signalStats', 'thresholds', 'totalOnus'));
+        $genieAcsEffective = $genieAcsSettings->getEffective();
+        $genieAcsEnv = $genieAcsSettings->envStatus();
+
+        return view('onus.index', compact(
+            'onus',
+            'stats',
+            'olts',
+            'signalStats',
+            'thresholds',
+            'totalOnus',
+            'genieAcsEffective',
+            'genieAcsEnv'
+        ));
     }
 
     /**
      * Display the specified resource.
      */
-    public function show(Onu $onu)
+    public function show(Onu $onu, GenieAcsSettingService $genieAcsSettings)
     {
-        $onu->load(['olt', 'ponPort', 'pelanggan', 'odp', 'services.speedProfile']);
+        $onu->load([
+            'olt',
+            'ponPort',
+            'pelanggan',
+            'odp',
+            'services.speedProfile',
+            'events' => fn ($q) => $q->latest()->limit(6),
+        ]);
 
-        // Get latest details from OLT
-        $details = $this->onuService->getOnuDetails($onu);
+        // Get latest details from OLT only when linked to an OLT
+        $details = $onu->olt ? $this->onuService->getOnuDetails($onu) : ['success' => false, 'message' => 'Standalone GenieACS'];
 
-        // Get ONU configuration from OLT (service, LAN ports, WiFi) for auto-detect
+        // Get ONU configuration from OLT (service, LAN ports, WiFi) if linked to an OLT
         $onuConfig = [];
-        $driverCapabilities = \App\Services\OltDriverFactory::capabilitiesFor($onu->olt);
-        try {
-            $driver = \App\Services\OltDriverFactory::create($onu->olt);
-            $configResult = $driver->getOnuConfig($onu->serial_number);
-            $onuConfig = $configResult->success && is_array($configResult->data) ? $configResult->data : [];
-        } catch (\Throwable $e) {
-            // Ignore error, use existing data
+        $driverCapabilities = $onu->olt ? \App\Services\OltDriverFactory::capabilitiesFor($onu->olt) : null;
+        if ($onu->olt) {
+            try {
+                $driver = \App\Services\OltDriverFactory::create($onu->olt);
+                $configResult = $driver->getOnuConfig($onu->serial_number);
+                $onuConfig = $configResult->success && is_array($configResult->data) ? $configResult->data : [];
+            } catch (\Throwable $e) {
+                // Ignore error, use existing data
+            }
         }
 
         // Get bandwidth usage for this ONU
-        $bandwidthData = [];
-        try {
-            $driver = \App\Services\OltDriverFactory::create($onu->olt);
-            $bwResult = $driver->getBandwidthUsage($onu->card, $onu->port);
-            $bandwidthUsage = $bwResult->success && is_array($bwResult->data) ? $bwResult->data : [];
-            if (!empty($bandwidthUsage)) {
-                $bandwidthData = $bandwidthUsage[0] ?? [];
+        $bandwidthData = [
+            'download' => 0,
+            'upload' => 0,
+        ];
+        if ($onu->olt && $onu->card && $onu->port) {
+            try {
+                $driver = \App\Services\OltDriverFactory::create($onu->olt);
+                $bwResult = $driver->getBandwidthUsage($onu->card, $onu->port);
+                $bandwidthUsage = $bwResult->success && is_array($bwResult->data) ? $bwResult->data : [];
+                if (!empty($bandwidthUsage)) {
+                    $bandwidthData = $bandwidthUsage[0] ?? $bandwidthData;
+                }
+            } catch (\Throwable $e) {
+                // Keep default bandwidth data
             }
-        } catch (\Throwable $e) {
-            // Use default if error
-            $bandwidthData = [
-                'download' => 0,
-                'upload' => 0,
-            ];
         }
 
         // Get data for service forms
@@ -144,6 +194,14 @@ class OnuController extends BaseController
         $odps = Odp::active()->select('id', 'kode_odp', 'nama')->get();
         $pelangganOdpMap = $pelanggans->pluck('odp_id', 'id');
 
+        $genieAcsEffective = $genieAcsSettings->getEffective();
+        $genieAcsEnv = $genieAcsSettings->envStatus();
+        $genieAcsSnapshot = is_array($onu->acs_snapshot) ? $onu->acs_snapshot : [];
+        $genieAcsTaskLogs = Schema::hasTable('genieacs_task_logs')
+            ? $onu->genieAcsTaskLogs()->with('user:id,name')->limit(15)->get()
+            : collect();
+        $oltWriteEnabled = (bool) config('olt.write_enabled', false);
+
         return view('onus.show', compact(
             'onu',
             'details',
@@ -155,7 +213,12 @@ class OnuController extends BaseController
             'odps',
             'pelangganOdpMap',
             'onuConfig',
-            'driverCapabilities'
+            'driverCapabilities',
+            'genieAcsEffective',
+            'genieAcsEnv',
+            'genieAcsSnapshot',
+            'genieAcsTaskLogs',
+            'oltWriteEnabled'
         ));
     }
 

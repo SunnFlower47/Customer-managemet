@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <title>Laporan Laba Rugi - {{ $companyProfile->display_name ?? 'BCM' }} WiFi Billing</title>
+    <title>Laporan Laba Rugi - {{ $companyProfile->display_name ?? 'andri.net' }} WiFi Billing</title>
     <style>
         body {
             font-family: Helvetica, Arial, sans-serif;
@@ -182,8 +182,8 @@
 <body>
 @php
     $cp = $companyProfile ?? \App\Models\CompanyProfile::first();
-    $companyName = $cp->official_name ?? $cp->nama_perusahaan ?? 'BCM WiFi Billing';
-    $companyInitials = $cp->initials ?? 'BCM';
+    $companyName = $cp->official_name ?? $cp->nama_perusahaan ?? 'andri.net WiFi Billing';
+    $companyInitials = $cp->initials ?? 'ANDRI';
 
     $totalPendapatan = (float) ($summary['total_pendapatan'] ?? 0);
     $totalTagihanLunas = (float) ($summary['total_tagihan_lunas'] ?? 0);

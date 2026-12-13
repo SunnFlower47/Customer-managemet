@@ -1,0 +1,17 @@
+.git
+.github
+.env
+.env.*
+!.env.example
+!.env.docker.example
+node_modules
+vendor
+storage/logs/*.log
+storage/framework/cache/data/*
+storage/framework/sessions/*
+storage/framework/views/*
+storage/app/olt-probe/*
+storage/app/olt-verify/*
+tests
+*.md
+!README.md

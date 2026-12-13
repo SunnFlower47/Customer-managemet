@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\CompanyProfile;
 use App\Models\User;
 use App\Services\BillingSettingService;
+use App\Services\GenieAcs\GenieAcsSettingService;
 use App\Services\TelegramSettingService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -29,7 +30,8 @@ class SettingController extends Controller
      */
     public function index(
         TelegramSettingService $telegramSettingService,
-        BillingSettingService $billingSettingService
+        BillingSettingService $billingSettingService,
+        GenieAcsSettingService $genieAcsSettingService
     ) {
         $companyProfile = CompanyProfile::first();
         $backups = $this->getBackupFiles();
@@ -38,6 +40,19 @@ class SettingController extends Controller
         $telegramSettings = $telegramSettingService->getEffective();
         $billingSettings = $billingSettingService->getEffective();
         $billingSchemaReady = Schema::hasTable('billing_settings');
+        $genieAcsSettings = $genieAcsSettingService->getEffective();
+        $genieAcsEnvStatus = $genieAcsSettingService->envStatus();
+        $genieAcsStats = [
+            'devices_count' => Schema::hasColumn('onus', 'genieacs_device_id')
+                ? \App\Models\Onu::whereNotNull('genieacs_device_id')->count()
+                : 0,
+            'hybrid_count' => Schema::hasColumn('onus', 'source')
+                ? \App\Models\Onu::where('source', 'hybrid')->count()
+                : 0,
+            'tasks_count' => Schema::hasTable('genieacs_task_logs')
+                ? \App\Models\GenieAcsTaskLog::count()
+                : 0,
+        ];
         $telegramEnvStatus = [
             'has_bot_token' => trim((string) config('telegram.bot_token', '')) !== '',
             'has_webhook_secret' => trim((string) config('telegram.webhook_secret', '')) !== '',
@@ -64,6 +79,9 @@ class SettingController extends Controller
             'telegramSchemaReady' => $telegramSchemaReady,
             'billingSettings' => $billingSettings,
             'billingSchemaReady' => $billingSchemaReady,
+            'genieAcsSettings' => $genieAcsSettings,
+            'genieAcsEnvStatus' => $genieAcsEnvStatus,
+            'genieAcsStats' => $genieAcsStats,
         ]);
     }
 

@@ -78,6 +78,14 @@
                     <span class="text-[10px] sm:text-xs font-semibold text-center leading-tight">Tagihan</span>
                 </div>
             </button>
+            <button type="button" class="tab-button-mobile flex-shrink-0" data-settings-tab="genieacs" id="tab-genieacs">
+                <div class="flex flex-col items-center p-2 sm:p-3 min-w-[70px] sm:min-w-[80px]">
+                    <div class="w-8 h-8 sm:w-10 sm:h-10 bg-teal-100 rounded-lg flex items-center justify-center mb-1 sm:mb-2">
+                        <i class="fas fa-wifi text-teal-600 text-sm sm:text-base"></i>
+                    </div>
+                    <span class="text-[10px] sm:text-xs font-semibold text-center leading-tight">GenieACS</span>
+                </div>
+            </button>
         </nav>
         <div class="tab-scroll-indicator sm:hidden">
             <span class="text-[11px] font-medium text-slate-500 flex items-center gap-2">
@@ -492,7 +500,7 @@
                         <label class="block text-sm font-semibold text-gray-700 mb-2">Inisial Perusahaan</label>
                                 <input type="text" name="inisial_perusahaan" value="{{ $companyProfile->inisial_perusahaan ?? '' }}"
                                class="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition duration-200 text-sm font-medium bg-gray-50 focus:bg-white"
-                                       placeholder="Contoh: BCM" maxlength="10">
+                                       placeholder="Contoh: ANDRI" maxlength="10">
                                 <p class="text-xs text-gray-500 mt-1">Inisial untuk logo dan branding (auto-generate jika kosong)</p>
                             </div>
                             <div>
@@ -1207,6 +1215,185 @@
                         </button>
                     </div>
                 </form>
+            </div>
+
+            <!-- GenieACS (TR-069 / Remote ONT) Tab -->
+            <div id="content-genieacs" class="tab-content hidden space-y-6" data-settings-content="genieacs">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div>
+                        <p class="text-xs uppercase tracking-wide text-teal-600 font-semibold">GenieACS (TR-069 / CWMP)</p>
+                        <h2 class="text-base font-semibold text-gray-900">Pengaturan Integrasi Remote ONT & WiFi</h2>
+                        <p class="text-xs text-gray-500 mt-1">URL NBI dan kredensial autentikasi GenieACS tersimpan aman di file <code>.env</code> server dan tidak disimpan di database.</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        @if(!empty($genieAcsEnvStatus['mock_mode']))
+                            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">
+                                <i class="fas fa-flask mr-1.5"></i>Mode Simulasi (Mock)
+                            </span>
+                        @else
+                            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-teal-100 text-teal-800">
+                                <i class="fas fa-satellite-dish mr-1.5"></i>Mode Live NBI API
+                            </span>
+                        @endif
+                        <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold {{ !empty($genieAcsSettings['is_enabled']) ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-600' }}">
+                            <span class="w-2 h-2 rounded-full mr-1.5 {{ !empty($genieAcsSettings['is_enabled']) ? 'bg-emerald-500' : 'bg-gray-400' }}"></span>
+                            {{ !empty($genieAcsSettings['is_enabled']) ? 'Aktif' : 'Nonaktif' }}
+                        </span>
+                    </div>
+                </div>
+
+                @if(empty($genieAcsEnvStatus['table_ready']))
+                    <div class="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-800">
+                        <p class="font-semibold"><i class="fas fa-database mr-1.5"></i>Migrasi Database GenieACS Belum Dijalankan</p>
+                        <p class="mt-1">Tabel <code>genieacs_settings</code> belum tersedia. Jalankan <code>php artisan migrate</code> agar pengaturan operasional dapat disimpan.</p>
+                    </div>
+                @endif
+
+                @if(!empty($genieAcsEnvStatus['insecure_public_http']))
+                    <div class="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800">
+                        <p class="font-semibold"><i class="fas fa-shield-alt mr-1.5"></i>Peringatan Keamanan NBI API</p>
+                        <p class="mt-1"><code>GENIEACS_NBI_URL</code> memakai HTTP publik tanpa TLS. Disarankan menggunakan Nginx Reverse Proxy HTTPS + Basic/Bearer Auth + IP Whitelist.</p>
+                    </div>
+                @endif
+
+                <!-- Environment Status & Quick Actions -->
+                <div class="rounded-2xl border border-gray-200 bg-gray-50/70 p-4 space-y-4">
+                    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+                        <div class="space-y-1">
+                            <p class="text-xs font-semibold text-gray-800">Status Koneksi Environment (<code>.env</code>)</p>
+                            <p class="text-xs text-gray-600">
+                                NBI URL: <code class="bg-white border border-gray-200 px-2 py-0.5 rounded">{{ $genieAcsEnvStatus['nbi_url'] ?: '(kosong)' }}</code>
+                                · Auth: <strong class="uppercase">{{ $genieAcsEnvStatus['auth_type'] ?? 'none' }}</strong>
+                                @if(($genieAcsEnvStatus['auth_type'] ?? 'none') !== 'none')
+                                    ({{ !empty($genieAcsEnvStatus['auth_configured']) ? 'Terpasang' : 'Belum Lengkap' }})
+                                @endif
+                            </p>
+                        </div>
+                        <div class="flex flex-wrap gap-2 text-xs">
+                            <span class="px-2.5 py-1 rounded-lg bg-white border border-gray-200 text-gray-700 font-semibold">
+                                ONT ACS: {{ $genieAcsStats['devices_count'] ?? 0 }}
+                            </span>
+                            <span class="px-2.5 py-1 rounded-lg bg-teal-50 border border-teal-200 text-teal-700 font-semibold">
+                                Hybrid OLT+ACS: {{ $genieAcsStats['hybrid_count'] ?? 0 }}
+                            </span>
+                            <span class="px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700 font-semibold">
+                                Riwayat Task: {{ $genieAcsStats['tasks_count'] ?? 0 }}
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap gap-2">
+                        <form action="{{ route('settings.genieacs.test') }}" method="POST">
+                            @csrf
+                            <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">
+                                <i class="fas fa-plug mr-1.5"></i>Test Koneksi GenieACS
+                            </button>
+                        </form>
+                        <form action="{{ route('settings.genieacs.sync') }}" method="POST">
+                            @csrf
+                            <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition">
+                                <i class="fas fa-sync mr-1.5"></i>Sync Perangkat Sekarang
+                            </button>
+                        </form>
+                        <a href="{{ route('onus.index') }}" class="px-4 py-2 rounded-xl bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 text-xs font-semibold transition">
+                            <i class="fas fa-list mr-1.5"></i>Buka All ONUs
+                        </a>
+                    </div>
+                </div>
+
+                <!-- Operational Settings Form -->
+                <form action="{{ route('settings.genieacs.update') }}" method="POST" class="space-y-5">
+                    @csrf
+                    @method('PUT')
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <label class="flex items-start justify-between gap-3 p-4 rounded-2xl border border-gray-200 bg-white cursor-pointer">
+                            <div>
+                                <p class="text-sm font-semibold text-gray-900">Aktifkan Integrasi GenieACS</p>
+                                <p class="text-xs text-gray-500 mt-0.5">Mengaktifkan sync perangkat & aksi remote ONT (WiFi, Summon, Reboot) di halaman All ONUs & Detail ONU.</p>
+                            </div>
+                            <input type="checkbox" name="is_enabled" value="1" {{ !empty($genieAcsSettings['is_enabled']) ? 'checked' : '' }} class="mt-1 h-4 w-4 rounded border-gray-300 text-teal-600 focus:ring-teal-500">
+                        </label>
+
+                        <label class="flex items-start justify-between gap-3 p-4 rounded-2xl border border-gray-200 bg-white cursor-pointer">
+                            <div>
+                                <p class="text-sm font-semibold text-gray-900">Auto-Sync Terjadwal</p>
+                                <p class="text-xs text-gray-500 mt-0.5">Tarik data perangkat GenieACS secara berkala melalui Laravel Scheduler (<code>genieacs:sync</code>).</p>
+                            </div>
+                            <input type="checkbox" name="auto_sync_enabled" value="1" {{ !empty($genieAcsSettings['auto_sync_enabled']) ? 'checked' : '' }} class="mt-1 h-4 w-4 rounded border-gray-300 text-teal-600 focus:ring-teal-500">
+                        </label>
+
+                        <label class="flex items-start justify-between gap-3 p-4 rounded-2xl border border-gray-200 bg-white cursor-pointer">
+                            <div>
+                                <p class="text-sm font-semibold text-gray-900">Auto-Tautkan Pelanggan via PPPoE</p>
+                                <p class="text-xs text-gray-500 mt-0.5">Jika ONT belum tertaut pelanggan, cocokkan otomatis username PPPoE WAN dari GenieACS dengan data pelanggan.</p>
+                            </div>
+                            <input type="checkbox" name="auto_link_by_pppoe" value="1" {{ !empty($genieAcsSettings['auto_link_by_pppoe']) ? 'checked' : '' }} class="mt-1 h-4 w-4 rounded border-gray-300 text-teal-600 focus:ring-teal-500">
+                        </label>
+
+                        <label class="flex items-start justify-between gap-3 p-4 rounded-2xl border border-gray-200 bg-white cursor-pointer">
+                            <div>
+                                <p class="text-sm font-semibold text-gray-900">Gunakan Connection Request (Real-Time)</p>
+                                <p class="text-xs text-gray-500 mt-0.5">Langsung "colek" ONT saat ganti WiFi/Reboot. Jika tidak terjangkau, perintah otomatis masuk antrean (HTTP 202).</p>
+                            </div>
+                            <input type="checkbox" name="use_connection_request" value="1" {{ !empty($genieAcsSettings['use_connection_request']) ? 'checked' : '' }} class="mt-1 h-4 w-4 rounded border-gray-300 text-teal-600 focus:ring-teal-500">
+                        </label>
+                    </div>
+
+                    <!-- Flexible PPPoE Write Toggle -->
+                    <div class="rounded-2xl border border-amber-200 bg-amber-50/60 p-4">
+                        <label class="flex items-start justify-between gap-3 cursor-pointer">
+                            <div>
+                                <p class="text-sm font-semibold text-amber-900">
+                                    <i class="fas fa-exclamation-triangle mr-1.5 text-amber-600"></i>Izinkan Ubah Akun PPPoE WAN via GenieACS (Opsional)
+                                </p>
+                                <p class="text-xs text-amber-800 mt-1">
+                                    Default <strong>nonaktif (Read-Only PPPoE)</strong> agar aman dari risiko modem putus koneksi jika salah ketik. Aktifkan kapan saja jika jaringan Anda memakai VLAN TR-069 terpisah atau membutuhkan edit PPPoE jarak jauh.
+                                </p>
+                            </div>
+                            <input type="checkbox" name="allow_pppoe_write" value="1" {{ !empty($genieAcsSettings['allow_pppoe_write']) ? 'checked' : '' }} class="mt-1 h-4 w-4 rounded border-amber-400 text-amber-600 focus:ring-amber-500">
+                        </label>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-600 mb-1.5">Interval Sync (menit)</label>
+                            <input type="number" name="sync_interval_minutes" min="1" max="1440" value="{{ old('sync_interval_minutes', $genieAcsSettings['sync_interval_minutes'] ?? 15) }}" class="w-full px-3 py-2.5 border border-gray-200 rounded-xl bg-white text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-600 mb-1.5">Batas Status Online ACS (menit)</label>
+                            <input type="number" name="online_threshold_minutes" min="1" max="1440" value="{{ old('online_threshold_minutes', $genieAcsSettings['online_threshold_minutes'] ?? 15) }}" class="w-full px-3 py-2.5 border border-gray-200 rounded-xl bg-white text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-600 mb-1.5">Default WLAN 2.4 GHz Index</label>
+                            <input type="number" name="default_wlan_24_index" min="1" max="16" value="{{ old('default_wlan_24_index', $genieAcsSettings['default_wlan_24_index'] ?? 1) }}" class="w-full px-3 py-2.5 border border-gray-200 rounded-xl bg-white text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-600 mb-1.5">Default WLAN 5 GHz Index</label>
+                            <input type="number" name="default_wlan_5_index" min="1" max="16" value="{{ old('default_wlan_5_index', $genieAcsSettings['default_wlan_5_index'] ?? 5) }}" class="w-full px-3 py-2.5 border border-gray-200 rounded-xl bg-white text-sm">
+                        </div>
+                    </div>
+
+                    <div class="flex justify-end">
+                        <button type="submit" class="bg-gradient-to-r from-emerald-600 to-emerald-700 text-white px-6 py-3 rounded-xl text-sm font-semibold hover:shadow-lg transition">
+                            <i class="fas fa-save mr-2"></i>Simpan Pengaturan GenieACS
+                        </button>
+                    </div>
+                </form>
+
+                <!-- Quick Setup Guide -->
+                <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+                    <div>
+                        <p class="text-xs font-bold uppercase tracking-wide text-slate-700"><i class="fas fa-book mr-1.5 text-teal-600"></i>Panduan Cepat Setup Server GenieACS (.env)</p>
+                        <p class="text-xs text-slate-600 mt-1">Jika server GenieACS sudah terpasang (panduan lengkap Docker Compose &amp; Nginx HTTPS ada di <code>backend/docs/genieacs/SETUP_GENIEACS.md</code>), ubah variabel berikut di <code>.env</code>:</p>
+                    </div>
+                    <pre class="rounded-xl p-3 text-xs overflow-x-auto font-mono leading-relaxed" style="background-color:#0f172a;color:#86efac;">GENIEACS_ENABLED=true
+GENIEACS_MOCK_MODE=false
+GENIEACS_NBI_URL=https://acs-api.domainkamu.com
+GENIEACS_AUTH_TYPE=bearer
+GENIEACS_AUTH_TOKEN=ISI_TOKEN_NGINX_REVERSE_PROXY_ANDA</pre>
+                    <p class="text-[11px] text-slate-500">Setelah ubah <code>.env</code>, jalankan <code>php artisan config:clear</code> lalu cek status lewat tombol <strong>Test Koneksi GenieACS</strong> atau perintah <code>php artisan genieacs:doctor</code>.</p>
+                </div>
             </div>
         </div>
     </div>

@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Akses Ditolak - {{ \App\Models\CompanyProfile::first()->nama_perusahaan ?? 'BCM' }}</title>
+    <title>Akses Ditolak - {{ \App\Models\CompanyProfile::first()->nama_perusahaan ?? 'andri.net' }}</title>
 
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>

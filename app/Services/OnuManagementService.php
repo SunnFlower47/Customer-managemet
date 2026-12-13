@@ -16,6 +16,9 @@ class OnuManagementService
     {
         try {
             $olt = $onu->olt;
+            if (!$olt) {
+                return ['success' => false, 'message' => 'ONU ini tidak terhubung ke OLT (gunakan remote Reboot GenieACS).'];
+            }
             $driver = OltDriverFactory::create($olt);
 
             $result = $driver->rebootOnu($onu->serial_number)->toArray();
@@ -35,6 +38,9 @@ class OnuManagementService
     {
         try {
             $olt = $onu->olt;
+            if (!$olt) {
+                return ['success' => false, 'message' => 'ONU ini tidak terhubung ke OLT.'];
+            }
             $driver = OltDriverFactory::create($olt);
 
             $result = $driver->resetOnu($onu->serial_number)->toArray();
@@ -54,6 +60,9 @@ class OnuManagementService
     {
         try {
             $olt = $onu->olt;
+            if (!$olt) {
+                return ['success' => false, 'message' => 'ONU ini tidak terhubung ke OLT.'];
+            }
             $driver = OltDriverFactory::create($olt);
 
             $result = $driver->disableOnu($onu->serial_number)->toArray();
@@ -73,6 +82,9 @@ class OnuManagementService
     {
         try {
             $olt = $onu->olt;
+            if (!$olt) {
+                return ['success' => false, 'message' => 'ONU ini tidak terhubung ke OLT.'];
+            }
             $driver = OltDriverFactory::create($olt);
 
             $result = $driver->enableOnu($onu->serial_number)->toArray();
@@ -92,6 +104,9 @@ class OnuManagementService
     {
         try {
             $olt = $onu->olt;
+            if (!$olt) {
+                return ['success' => false, 'status' => 'unsupported', 'message' => 'ONU ini bersumber dari GenieACS tanpa OLT.'];
+            }
             $driver = OltDriverFactory::create($olt);
 
             $res = $driver->getOnuDetails($onu->serial_number);

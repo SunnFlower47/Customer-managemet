@@ -22,8 +22,10 @@
         }
     },
     init() {
+        @if($onu->olt)
         this.loadTraffic();
         setInterval(() => this.loadTraffic(), 30000); // Refresh every 30 seconds
+        @endif
     },
     editService(serviceId) {
         this.editingServiceId = serviceId;
@@ -128,12 +130,19 @@
 }">
 @php
 $infoItems = [
-    ['label' => 'OLT', 'value' => $onu->olt?->nama ?? '-'],
+    ['label' => 'OLT / Sumber', 'value' => $onu->olt ? $onu->olt->nama : $onu->sourceLabel()],
     ['label' => 'GPON Port', 'value' => $onu->card && $onu->port ? "{$onu->card}/{$onu->port}" : '-'],
     ['label' => 'Serial Number', 'value' => $onu->serial_number],
-    ['label' => 'ONU Type', 'value' => $onu->ont_type ?? '-'],
-    ['label' => 'Vendor/Model', 'value' => trim(($onu->vendor ?? '') . ' ' . ($onu->model ?? '')) ?: '-'],
+    ['label' => 'Pelanggan', 'value' => $onu->pelanggan ? $onu->pelanggan->nama . ($onu->pelanggan->pppoe ? ' (' . $onu->pelanggan->pppoe . ')' : '') : 'Belum tertaut'],
+    ['label' => 'Vendor/Model', 'value' => trim(($onu->vendor ?? '') . ' ' . ($onu->acs_product_class ?? $onu->model ?? '')) ?: '-'],
 ];
+$acsWlans = is_array($genieAcsSnapshot['wlans'] ?? null) ? $genieAcsSnapshot['wlans'] : [];
+$acsHosts = is_array($genieAcsSnapshot['hosts'] ?? null) ? $genieAcsSnapshot['hosts'] : [];
+$acsWan = is_array($genieAcsSnapshot['wan'] ?? null) ? $genieAcsSnapshot['wan'] : [];
+$acsEnabled = !empty($genieAcsEffective['is_enabled']);
+$acsAllowPppoeWrite = !empty($genieAcsEffective['allow_pppoe_write']);
+$acsOnline = $onu->isAcsOnline($genieAcsEffective['online_threshold_minutes'] ?? 15);
+$defaultOnuTab = $onu->hasGenieAcs() ? 'wifi' : 'service';
 $pelangganSearchOptionsModal = $pelanggans->map(function ($pelanggan) {
     return [
         'value' => (string) $pelanggan->id,
@@ -152,115 +161,163 @@ $pelangganSearchOptionsModal = $pelanggans->map(function ($pelanggan) {
                 <i class="fas fa-boxes"></i>
             </div>
             <div>
-                <h1 class="page-header__title text-slate-900">{{ $onu->serial_number }}</h1>
-                <p class="mt-1 text-xs sm:text-sm text-gray-500">Terhubung ke {{ $onu->olt?->nama ?? '-' }} · Card {{ $onu->card ?? '-' }}/Port {{ $onu->port ?? '-' }}</p>
+                <div class="flex flex-wrap items-center gap-2">
+                    <h1 class="page-header__title text-slate-900">{{ $onu->serial_number }}</h1>
+                    @if($onu->source === 'hybrid')
+                        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-teal-100 text-teal-800">Hybrid OLT + GenieACS</span>
+                    @elseif($onu->source === 'genieacs')
+                        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sky-100 text-sky-800">GenieACS (TR-069)</span>
+                    @else
+                        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700">OLT Monitoring</span>
+                    @endif
+                </div>
+                <p class="mt-1 text-xs sm:text-sm text-gray-500">
+                    @if($onu->olt)
+                        Terhubung ke {{ $onu->olt->nama }} · Card {{ $onu->card ?? '-' }}/Port {{ $onu->port ?? '-' }}
+                    @else
+                        Terdaftar via GenieACS · {{ $onu->acs_product_class ?: ($onu->model ?? 'TR-069 ONT') }}
+                    @endif
+                    @if($onu->acs_wan_ip)
+                        · WAN IP {{ $onu->acs_wan_ip }}
+                    @endif
+                </p>
             </div>
         </div>
         <div class="page-header__actions flex flex-wrap gap-2">
             <button type="button" x-data x-on:click="$dispatch('open-guide-onu-guide')" class="btn-secondary"><i class="fas fa-book mr-2"></i>Panduan</button>
-            @can('reboot-onu')
-            @if(isset($driverCapabilities) && !$driverCapabilities->supports('reboot_onu'))
-                <span class="inline-flex items-center px-3 py-2 rounded-xl bg-gray-100 text-gray-500 text-xs font-medium" title="Operasi tulis tidak didukung atau OLT_WRITE_ENABLED=false">
-                    <i class="fas fa-ban mr-1.5"></i>Aksi Reboot/Write: Tidak didukung perangkat ini
-                </span>
-            @else
-            <form action="{{ route('onus.reboot', $onu) }}" method="POST"
-                class="onu-action-form"
-                data-confirm-title="Reboot ONU"
-                data-confirm-text="Kirim perintah reboot ke {{ $onu->serial_number }}?"
-                data-confirm-icon="warning"
-                data-confirm-button="Ya, Reboot">
-                @csrf
-                <button class="btn-secondary"><i class="fas fa-power-off mr-2"></i>Reboot</button>
-            </form>
-            <form action="{{ route('onus.reset', $onu) }}" method="POST"
-                class="onu-action-form"
-                data-confirm-title="Reset ONU"
-                data-confirm-text="Reset konfigurasi ONU {{ $onu->serial_number }}?"
-                data-confirm-icon="warning"
-                data-confirm-button="Ya, Reset">
-                @csrf
-                <button class="btn-secondary"><i class="fas fa-undo mr-2"></i>Reset</button>
-            </form>
-            <form action="{{ route('onus.disable', $onu) }}" method="POST"
-                class="onu-action-form"
-                data-confirm-title="Disable ONU"
-                data-confirm-text="Disable koneksi ONU {{ $onu->serial_number }}?"
-                data-confirm-icon="warning"
-                data-confirm-button="Ya, Disable">
-                @csrf
-                <button class="btn-secondary"><i class="fas fa-ban mr-2"></i>Disable</button>
-            </form>
-            <form action="{{ route('onus.enable', $onu) }}" method="POST"
-                class="onu-action-form"
-                data-confirm-title="Enable ONU"
-                data-confirm-text="Aktifkan kembali ONU {{ $onu->serial_number }}?"
-                data-confirm-icon="info"
-                data-confirm-button="Ya, Enable">
-                @csrf
-                <button class="btn-secondary"><i class="fas fa-check mr-2"></i>Enable</button>
-            </form>
+            @if($onu->hasGenieAcs() && $acsEnabled)
+                @can('remote-onu')
+                <form action="{{ route('onus.genieacs.summon', $onu) }}" method="POST">
+                    @csrf
+                    <button type="submit" class="btn-primary">
+                        <i class="fas fa-sync mr-2"></i>Summon / Refresh ACS
+                    </button>
+                </form>
+                <form action="{{ route('onus.genieacs.reboot', $onu) }}" method="POST"
+                    class="onu-action-form"
+                    data-confirm-title="Reboot ONT via GenieACS"
+                    data-confirm-text="Kirim perintah remote reboot TR-069 ke {{ $onu->serial_number }}?"
+                    data-confirm-icon="warning"
+                    data-confirm-button="Ya, Reboot ONT">
+                    @csrf
+                    <button type="submit" class="btn-secondary text-rose-600 border-rose-200 hover:bg-rose-50">
+                        <i class="fas fa-power-off mr-2"></i>Reboot ONT
+                    </button>
+                </form>
+                @endcan
+            @elseif($onu->olt)
+                @can('reboot-onu')
+                @if(isset($driverCapabilities) && !$driverCapabilities->supports('reboot_onu'))
+                    <span class="inline-flex items-center px-3 py-2 rounded-xl bg-gray-100 text-gray-500 text-xs font-medium" title="Operasi tulis OLT nonaktif (OLT_WRITE_ENABLED=false). Gunakan GenieACS untuk remote ONT.">
+                        <i class="fas fa-ban mr-1.5"></i>Aksi Reboot/Write OLT: Tidak didukung perangkat ini
+                    </span>
+                @else
+                <form action="{{ route('onus.reboot', $onu) }}" method="POST"
+                    class="onu-action-form"
+                    data-confirm-title="Reboot ONU"
+                    data-confirm-text="Kirim perintah reboot ke {{ $onu->serial_number }}?"
+                    data-confirm-icon="warning"
+                    data-confirm-button="Ya, Reboot">
+                    @csrf
+                    <button class="btn-secondary"><i class="fas fa-power-off mr-2"></i>Reboot</button>
+                </form>
+                @endif
+                @endcan
             @endif
-            @endcan
             <a href="{{ route('onus.index') }}" class="btn-secondary"><i class="fas fa-arrow-left mr-2"></i>Kembali</a>
         </div>
     </div>
 
     <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
         <div class="space-y-6 xl:col-span-2">
-            <div class="app-card">
-                <div class="flex items-center justify-between mb-4">
-                    <h2 class="section-title">Informasi ONU</h2>
+            <div class="app-card !p-5 space-y-4">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h2 class="section-title">Informasi Perangkat</h2>
+                        <p class="text-xs text-gray-400">Identitas fiber OLT &amp; data perangkat TR-069</p>
+                    </div>
                     @can('manage-onu')
                     <button type="button" class="btn-secondary px-3 py-1.5 text-xs" @click="showInfoModal = true">
                         <i class="fas fa-pen mr-1"></i>Edit Info
                     </button>
                     @endcan
                 </div>
-                <div class="flex flex-wrap gap-3 text-sm text-gray-600">
+                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                     @foreach($infoItems as $item)
-                    <div class="flex-1 min-w-[120px]">
-                        <p class="text-xs text-gray-400 uppercase tracking-wide">{{ $item['label'] }}</p>
-                        <p class="font-semibold text-gray-900">{{ $item['value'] }}</p>
+                    <div class="rounded-xl bg-gray-50/80 border border-gray-100 px-3 py-2.5">
+                        <p class="text-[10px] font-semibold text-gray-400 uppercase tracking-wide">{{ $item['label'] }}</p>
+                        <p class="text-xs font-semibold text-gray-900 mt-0.5 truncate" title="{{ $item['value'] }}">{{ $item['value'] }}</p>
                     </div>
                     @endforeach
                 </div>
-                <div class="mt-4 grid grid-cols-2 md:grid-cols-4 gap-4 text-xs text-gray-500">
-                    <div>
-                        <p class="uppercase tracking-wide">Status</p>
-                        <p><span class="badge {{ $onu->status === 'online' ? 'badge-success' : ($onu->status === 'offline' ? 'badge-muted' : 'badge-danger') }}">{{ ucfirst($onu->status) }}</span></p>
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-3 pt-1 text-xs text-gray-500">
+                    <div class="rounded-xl border border-gray-100 px-3 py-2">
+                        <p class="text-[10px] uppercase tracking-wide text-gray-400">Status Fiber / ACS</p>
+                        <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                            <span class="badge {{ $onu->status === 'online' ? 'badge-success' : ($onu->status === 'offline' ? 'badge-muted' : 'badge-danger') }}">{{ ucfirst(str_replace('_', ' ', $onu->status)) }}</span>
+                            @if($onu->hasGenieAcs())
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold {{ $acsOnline ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-100 text-gray-600' }}">
+                                    ACS: {{ $acsOnline ? 'Online' : 'Idle' }}
+                                </span>
+                            @endif
+                        </div>
                     </div>
-                    <div>
-                        <p class="uppercase tracking-wide">Online Duration</p>
-                        <p class="font-semibold text-gray-900">{{ gmdate('H\h i\m', $onu->duration_online) }}</p>
+                    <div class="rounded-xl border border-gray-100 px-3 py-2">
+                        <p class="text-[10px] uppercase tracking-wide text-gray-400">Uptime / Firmware</p>
+                        <p class="font-semibold text-gray-900 mt-1">{{ $onu->uptime_seconds > 0 ? $onu->uptime_formatted : gmdate('H\h i\m', $onu->duration_online) }}</p>
+                        @if($onu->acs_software_version)
+                            <p class="text-[10px] text-gray-400 truncate" title="{{ $onu->acs_software_version }}">FW: {{ $onu->acs_software_version }}</p>
+                        @endif
                     </div>
-                    <div>
-                        <p class="uppercase tracking-wide">Olt / ONU RX</p>
-                        <p>{{ $onu->olt_rx_power ?? '-' }} / {{ $onu->rx_power ?? '-' }} dBm</p>
+                    <div class="rounded-xl border border-gray-100 px-3 py-2">
+                        <p class="text-[10px] uppercase tracking-wide text-gray-400">OLT / ONT RX</p>
+                        <p class="font-semibold text-gray-900 mt-1">{{ $onu->olt_rx_power ?? '-' }} / {{ $onu->rx_power ?? $onu->acs_rx_power ?? '-' }} dBm</p>
                     </div>
-                    <div>
-                        <p class="uppercase tracking-wide">Last Event</p>
-                        <p>{{ optional($onu->last_online_at)->diffForHumans() ?? '-' }}</p>
+                    <div class="rounded-xl border border-gray-100 px-3 py-2">
+                        <p class="text-[10px] uppercase tracking-wide text-gray-400">Last Inform / Event</p>
+                        <p class="font-semibold text-gray-900 mt-1">{{ optional($onu->acs_last_inform_at ?? $onu->last_online_at)->diffForHumans() ?? '-' }}</p>
                     </div>
                 </div>
             </div>
 
-            <div class="app-card space-y-6" x-data="{ activeTab: 'service' }">
-                <div class="flex items-center justify-between">
+            <div class="app-card space-y-6" x-data="{
+                activeTab: (['wifi', 'tr069', 'service', 'remote', 'veip'].includes(window.location.hash.replace('#', '')))
+                    ? window.location.hash.replace('#', '')
+                    : '{{ $defaultOnuTab }}',
+                editingWlan: null
+            }">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                     <div>
-                        <h2 class="section-title">Koneksi & Service</h2>
-                        <p class="text-xs text-gray-500">Kelola layanan PPPoE, VLAN, dan profil bandwidth.</p>
+                        <h2 class="section-title">Remote ONT, WiFi &amp; Layanan</h2>
+                        <p class="text-xs text-gray-500">Kontrol WiFi, perangkat terkoneksi, dan TR-069 melalui GenieACS.</p>
                     </div>
-                    <div class="flex border border-gray-200 rounded-xl overflow-hidden text-xs font-semibold">
-                        <button type="button" class="px-4 py-2" :class="{ 'bg-blue-600 text-white': activeTab === 'service', 'text-gray-500': activeTab !== 'service' }" @click="activeTab = 'service'">Service</button>
-                        <button type="button" class="px-4 py-2 border-l border-gray-200" :class="{ 'bg-blue-600 text-white': activeTab === 'wifi', 'text-gray-500': activeTab !== 'wifi' }" @click="activeTab = 'wifi'">WiFi & LAN</button>
-                        <button type="button" class="px-4 py-2 border-l border-gray-200" :class="{ 'bg-blue-600 text-white': activeTab === 'remote', 'text-gray-500': activeTab !== 'remote' }" @click="activeTab = 'remote'">Remote Access</button>
-                        <button type="button" class="px-4 py-2 border-l border-gray-200" :class="{ 'bg-blue-600 text-white': activeTab === 'veip', 'text-gray-500': activeTab !== 'veip' }" @click="activeTab = 'veip'">VEIP</button>
-                        <button type="button" class="px-4 py-2 border-l border-gray-200" :class="{ 'bg-blue-600 text-white': activeTab === 'tr069', 'text-gray-500': activeTab !== 'tr069' }" @click="activeTab = 'tr069'">TR-069</button>
+                    <div class="flex flex-wrap border border-gray-200 rounded-xl overflow-hidden text-xs font-semibold">
+                        <button type="button" class="px-4 py-2" :class="{ 'bg-blue-600 text-white': activeTab === 'wifi', 'text-gray-500 hover:bg-gray-50': activeTab !== 'wifi' }" @click="activeTab = 'wifi'; window.location.hash = 'wifi'">
+                            <i class="fas fa-wifi mr-1.5"></i>WiFi &amp; Client
+                        </button>
+                        <button type="button" class="px-4 py-2 border-l border-gray-200" :class="{ 'bg-blue-600 text-white': activeTab === 'tr069', 'text-gray-500 hover:bg-gray-50': activeTab !== 'tr069' }" @click="activeTab = 'tr069'; window.location.hash = 'tr069'">
+                            <i class="fas fa-satellite-dish mr-1.5"></i>TR-069 / Remote
+                        </button>
+                        <button type="button" class="px-4 py-2 border-l border-gray-200" :class="{ 'bg-blue-600 text-white': activeTab === 'service', 'text-gray-500 hover:bg-gray-50': activeTab !== 'service' }" @click="activeTab = 'service'; window.location.hash = 'service'">
+                            Service (OLT)
+                        </button>
+                        @if($oltWriteEnabled)
+                        <button type="button" class="px-4 py-2 border-l border-gray-200" :class="{ 'bg-blue-600 text-white': activeTab === 'remote', 'text-gray-500 hover:bg-gray-50': activeTab !== 'remote' }" @click="activeTab = 'remote'; window.location.hash = 'remote'">Remote Access</button>
+                        <button type="button" class="px-4 py-2 border-l border-gray-200" :class="{ 'bg-blue-600 text-white': activeTab === 'veip', 'text-gray-500 hover:bg-gray-50': activeTab !== 'veip' }" @click="activeTab = 'veip'; window.location.hash = 'veip'">VEIP</button>
+                        @endif
                     </div>
                 </div>
 
-                <div x-show="activeTab === 'service'" class="space-y-4">
+                <div x-show="activeTab === 'service'" x-cloak class="space-y-4">
+                    @if(!$oltWriteEnabled)
+                    <div class="rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-800 flex items-start gap-2.5">
+                        <i class="fas fa-info-circle text-amber-600 mt-0.5"></i>
+                        <div>
+                            <p class="font-semibold">Mode OLT Read-Only (<code>OLT_WRITE_ENABLED=false</code>)</p>
+                            <p class="mt-0.5">Tab Service ini hanya untuk pencatatan lokal dan tidak mengirim perubahan ke OLT. Untuk remote setting modem pelanggan (ganti WiFi, lihat HP konek, Reboot), gunakan tab <strong>WiFi &amp; Client</strong> atau <strong>TR-069 / Remote</strong> (GenieACS).</p>
+                        </div>
+                    </div>
+                    @endif
                     <div class="flex items-center justify-between">
                         <p class="text-xs text-gray-500">Total: {{ $onu->services->count() }} service</p>
                         @can('manage-onu')
@@ -354,80 +411,151 @@ $pelangganSearchOptionsModal = $pelanggans->map(function ($pelanggan) {
                     @endforelse
                 </div>
 
-                <div x-show="activeTab === 'wifi'" class="space-y-3">
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <h3 class="text-sm font-semibold text-gray-900">WiFi & Ethernet Summary</h3>
-                            <p class="text-xs text-gray-500">Menampilkan konfigurasi WiFi dan port LAN per service.</p>
+                <div x-show="activeTab === 'wifi'" x-cloak class="space-y-5">
+                    @if(!$onu->hasGenieAcs())
+                        <div class="rounded-2xl border border-slate-200 bg-slate-50 p-6 text-center space-y-2">
+                            <i class="fas fa-wifi text-3xl text-slate-300"></i>
+                            <p class="text-sm font-semibold text-slate-700">Perangkat Belum Terdaftar di GenieACS</p>
+                            <p class="text-xs text-slate-500 max-w-md mx-auto">
+                                Pastikan ACS URL TR-069 pada modem pelanggan mengarah ke server GenieACS Anda, lalu jalankan <strong>Sync GenieACS</strong> dari halaman All ONUs (atau aktifkan mode Simulasi di Pengaturan Sistem → GenieACS).
+                            </p>
                         </div>
-                    </div>
-                    @forelse($onu->services as $service)
-                    @php
-                        $wifiConfig = $service->wifi_config ?? null;
-                        $lanConfig = $service->lan_port_config ?? null;
-                    @endphp
-                    <div class="border border-gray-100 rounded-xl p-4 space-y-4">
-                        <div class="flex items-center justify-between">
+                    @else
+                        @if(!$acsEnabled)
+                        <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
+                            <i class="fas fa-exclamation-triangle mr-1.5"></i>Integrasi GenieACS sedang nonaktif di <a href="{{ route('settings.index') }}#genieacs" class="underline font-semibold">Pengaturan Sistem → GenieACS</a>. Aktifkan untuk mengubah WiFi dari jarak jauh.
+                        </div>
+                        @endif
+
+                        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                             <div>
-                                <p class="text-xs text-gray-400 uppercase">Service {{ $service->service_id }}</p>
-                                <p class="text-sm font-semibold text-gray-900">{{ strtoupper($service->wan_mode) }}</p>
+                                <h3 class="text-sm font-semibold text-gray-900">Konfigurasi WiFi ONT (Live via GenieACS)</h3>
+                                <p class="text-xs text-gray-500">Ubah nama WiFi (SSID) &amp; password pelanggan langsung dari jarak jauh. Password tidak disimpan dalam plaintext di audit log.</p>
                             </div>
-                            @can('manage-onu')
-                            <button @click="editService({{ $service->id }}); activeTab = 'service';" class="text-xs text-blue-600 hover:underline">
-                                <i class="fas fa-pen mr-1"></i>Edit Service
-                            </button>
-                            @endcan
+                            @if($acsEnabled)
+                                @can('remote-onu')
+                                <form action="{{ route('onus.genieacs.summon', $onu) }}" method="POST">
+                                    @csrf
+                                    <button type="submit" class="btn-secondary px-3 py-1.5 text-xs">
+                                        <i class="fas fa-sync mr-1"></i>Refresh Data WiFi
+                                    </button>
+                                </form>
+                                @endcan
+                            @endif
                         </div>
-                        <div class="grid gap-4 md:grid-cols-2">
-                            <div class="border border-blue-100 rounded-xl p-3 bg-blue-50/40 text-xs text-gray-700">
-                                <div class="flex items-center justify-between">
-                                    <span class="font-semibold text-blue-700">WiFi</span>
-                                    <span class="badge {{ data_get($wifiConfig, 'enabled', true) ? 'badge-success' : 'badge-muted' }}">
-                                        {{ data_get($wifiConfig, 'enabled', true) ? 'Aktif' : 'Nonaktif' }}
+
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            @forelse($acsWlans as $wlan)
+                            <div class="border border-teal-100 rounded-2xl p-4 bg-gradient-to-br from-white to-teal-50/30 space-y-3">
+                                <div class="flex items-start justify-between gap-2">
+                                    <div>
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-100 text-teal-800">
+                                            WLAN #{{ $wlan['index'] }} · {{ $wlan['band'] ?? '2.4GHz' }}
+                                        </span>
+                                        <h4 class="text-base font-bold text-gray-900 mt-1">{{ $wlan['ssid'] ?: '(SSID Kosong)' }}</h4>
+                                        <p class="text-[11px] text-gray-500">
+                                            Security: {{ $wlan['security_mode'] ?? 'WPA2' }}
+                                            @if(!empty($wlan['channel'])) · Channel {{ $wlan['channel'] }} @endif
+                                            · {{ $wlan['total_associations'] ?? 0 }} asosiasi
+                                        </p>
+                                    </div>
+                                    <span class="badge {{ !empty($wlan['enabled']) ? 'badge-success' : 'badge-muted' }}">
+                                        {{ !empty($wlan['enabled']) ? 'Aktif' : 'Nonaktif' }}
                                     </span>
                                 </div>
-                                @if($wifiConfig)
-                                <div class="grid grid-cols-2 gap-3 mt-2">
-                                    <p>SSID: <span class="font-semibold">{{ data_get($wifiConfig, 'ssid', '-') }}</span></p>
-                                    <p>Security: {{ data_get($wifiConfig, 'security', '-') }}</p>
-                                    <p>Band: {{ data_get($wifiConfig, 'band', '-') }}</p>
-                                    <p>Channel: {{ data_get($wifiConfig, 'channel', '-') }}</p>
-                                </div>
-                                @else
-                                <p class="text-gray-400 mt-2">Belum dikonfigurasi.</p>
+
+                                @if($acsEnabled)
+                                    @can('remote-onu')
+                                    <button type="button"
+                                        @click="editingWlan = (editingWlan === {{ (int) $wlan['index'] }} ? null : {{ (int) $wlan['index'] }})"
+                                        class="w-full py-2 px-3 rounded-xl border border-teal-200 bg-white hover:bg-teal-50 text-teal-700 text-xs font-semibold transition">
+                                        <i class="fas fa-pen mr-1.5"></i>Ubah SSID / Password WiFi
+                                    </button>
+
+                                    <form x-show="editingWlan === {{ (int) $wlan['index'] }}" x-cloak
+                                        action="{{ route('onus.genieacs.wifi', $onu) }}" method="POST"
+                                        class="pt-3 border-t border-teal-100 space-y-3">
+                                        @csrf
+                                        <input type="hidden" name="wlan_index" value="{{ (int) $wlan['index'] }}">
+                                        <div>
+                                            <label class="block text-[11px] font-semibold text-gray-600 mb-1">Nama WiFi (SSID)</label>
+                                            <input type="text" name="ssid" value="{{ $wlan['ssid'] ?? '' }}" maxlength="32" required
+                                                class="w-full px-3 py-2 text-xs border border-gray-200 rounded-xl bg-white focus:ring-2 focus:ring-teal-500">
+                                        </div>
+                                        <div>
+                                            <label class="block text-[11px] font-semibold text-gray-600 mb-1">Password Baru (Opsional, 8–63 karakter)</label>
+                                            <input type="password" name="password" minlength="8" maxlength="63" autocomplete="new-password"
+                                                placeholder="Kosongkan jika tidak ingin mengubah password"
+                                                class="w-full px-3 py-2 text-xs border border-gray-200 rounded-xl bg-white focus:ring-2 focus:ring-teal-500">
+                                        </div>
+                                        <label class="flex items-center gap-2 text-xs text-gray-700 cursor-pointer">
+                                            <input type="hidden" name="enabled" value="0">
+                                            <input type="checkbox" name="enabled" value="1" {{ !empty($wlan['enabled']) ? 'checked' : '' }} class="rounded border-gray-300 text-teal-600">
+                                            <span>Aktifkan sinyal WiFi ini</span>
+                                        </label>
+                                        <div class="flex justify-end gap-2">
+                                            <button type="button" @click="editingWlan = null" class="px-3 py-1.5 rounded-lg border border-gray-200 text-xs text-gray-600">Batal</button>
+                                            <button type="submit" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">
+                                                <i class="fas fa-paper-plane mr-1"></i>Kirim ke ONT
+                                            </button>
+                                        </div>
+                                    </form>
+                                    @endcan
                                 @endif
                             </div>
-                            <div class="border border-gray-100 rounded-xl p-3 text-xs text-gray-700">
-                                <p class="font-semibold text-gray-900 mb-2">LAN Ports</p>
-                                @if($lanConfig)
-                                <div class="grid gap-2 md:grid-cols-2">
-                                    @foreach($lanConfig as $port => $config)
-                                    <div class="flex items-center justify-between bg-gray-50 rounded-lg px-2 py-1.5">
-                                        <div>
-                                            <p class="text-[11px] uppercase text-gray-400">{{ strtoupper($port) }}</p>
-                                            <p class="font-semibold text-gray-800">{{ ucfirst($config['mode'] ?? '-') }}</p>
-                                        </div>
-                                        <div class="text-[11px] text-gray-500 text-right">
-                                            VLAN: {{ $config['vlan'] ?? '-' }}<br>
-                                            {{ $config['description'] ?? '' }}
-                                        </div>
-                                    </div>
-                                    @endforeach
+                            @empty
+                            <div class="md:col-span-2 border border-gray-100 rounded-xl p-6 text-center text-xs text-gray-400">
+                                Belum ada parameter WLAN di snapshot GenieACS. Klik <strong>Refresh Data WiFi</strong> untuk menarik data terbaru dari ONT.
+                            </div>
+                            @endforelse
+                        </div>
+
+                        <!-- Connected Clients / Hosts Table -->
+                        <div class="pt-2 space-y-3">
+                            <div class="flex items-center justify-between">
+                                <div>
+                                    <h3 class="text-sm font-semibold text-gray-900">Perangkat Terkoneksi (HP / Laptop / TV)</h3>
+                                    <p class="text-xs text-gray-500">Total terdeteksi: <strong>{{ count($acsHosts) }}</strong> perangkat ({{ $onu->acs_connected_hosts_count }} aktif)</p>
                                 </div>
-                                @else
-                                <p class="text-gray-400">Belum ada mapping port LAN.</p>
-                                @endif
+                            </div>
+                            <div class="overflow-x-auto border border-gray-100 rounded-2xl">
+                                <table class="w-full text-xs">
+                                    <thead class="bg-gray-50 text-gray-500 uppercase text-[11px]">
+                                        <tr>
+                                            <th class="px-3 py-2.5 text-left">Nama Perangkat</th>
+                                            <th class="px-3 py-2.5 text-left">IP Address</th>
+                                            <th class="px-3 py-2.5 text-left">MAC Address</th>
+                                            <th class="px-3 py-2.5 text-left">Koneksi</th>
+                                            <th class="px-3 py-2.5 text-left">Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-gray-100">
+                                        @forelse($acsHosts as $host)
+                                        <tr class="hover:bg-gray-50/70">
+                                            <td class="px-3 py-2.5 font-semibold text-gray-900">{{ $host['hostname'] ?? '-' }}</td>
+                                            <td class="px-3 py-2.5 font-mono text-gray-700">{{ $host['ip_address'] ?? '-' }}</td>
+                                            <td class="px-3 py-2.5 font-mono text-gray-500">{{ $host['mac_address'] ?? '-' }}</td>
+                                            <td class="px-3 py-2.5 text-gray-600">{{ $host['interface_type'] ?? '-' }}</td>
+                                            <td class="px-3 py-2.5">
+                                                <span class="badge {{ !empty($host['active']) ? 'badge-success' : 'badge-muted' }}">
+                                                    {{ !empty($host['active']) ? 'Aktif' : 'Idle' }}
+                                                </span>
+                                            </td>
+                                        </tr>
+                                        @empty
+                                        <tr>
+                                            <td colspan="5" class="px-3 py-5 text-center text-gray-400">Tidak ada perangkat klien yang tercatat di snapshot terakhir.</td>
+                                        </tr>
+                                        @endforelse
+                                    </tbody>
+                                </table>
                             </div>
                         </div>
-                    </div>
-                    @empty
-                    <div class="border border-gray-100 rounded-xl p-6 text-center text-sm text-gray-400">
-                        Belum ada service yang dikonfigurasi. Tambahkan service terlebih dahulu.
-                    </div>
-                    @endforelse
+                    @endif
                 </div>
 
-                <div x-show="activeTab === 'remote'" class="space-y-3">
+                @if($oltWriteEnabled)
+                <div x-show="activeTab === 'remote'" x-cloak class="space-y-3">
                     @php
                         $primaryService = $onu->services->first();
                         $remoteRules = $primaryService?->remote_access_rules ?? [];
@@ -454,40 +582,19 @@ $pelangganSearchOptionsModal = $pelanggans->map(function ($pelanggan) {
                                 <div>
                                     <p class="font-semibold text-gray-900">{{ $rule['name'] ?? "Rule " . ($index + 1) }}</p>
                                     <p class="text-xs text-gray-500">Ingress: {{ $rule['ingress'] ?? 'WAN' }} · Service: {{ $rule['service'] ?? 'web' }}</p>
-                                    @if(isset($rule['source_ip']) || isset($rule['destination_ip']))
-                                    <p class="text-xs text-gray-500 mt-1">
-                                        {{ $rule['source_ip'] ?? '0.0.0.0' }} → {{ $rule['destination_ip'] ?? '0.0.0.0' }}
-                                    </p>
-                                    @endif
                                 </div>
-                                <div class="flex items-center gap-2">
-                                    <span class="badge {{ ($rule['action'] ?? 'allow') === 'allow' ? 'badge-success' : 'badge-danger' }}">
-                                        {{ ucfirst($rule['action'] ?? 'allow') }}
-                                    </span>
-                                    <label class="inline-flex items-center cursor-pointer">
-                                        <input type="checkbox" class="sr-only" {{ ($rule['enabled'] ?? true) ? 'checked' : '' }} disabled>
-                                        <span class="w-9 h-5 {{ ($rule['enabled'] ?? true) ? 'bg-blue-200' : 'bg-gray-200' }} rounded-full relative">
-                                            <span class="absolute left-0.5 top-0.5 w-4 h-4 bg-white rounded-full shadow transition {{ ($rule['enabled'] ?? true) ? 'translate-x-4' : '' }}"></span>
-                                        </span>
-                                    </label>
-                                </div>
+                                <span class="badge {{ ($rule['action'] ?? 'allow') === 'allow' ? 'badge-success' : 'badge-danger' }}">{{ ucfirst($rule['action'] ?? 'allow') }}</span>
                             </div>
                         </div>
                         @empty
-                        <div class="border border-gray-100 rounded-xl p-8 text-center">
-                            <i class="fas fa-shield-alt text-4xl text-gray-300 mb-3"></i>
-                            <p class="text-sm text-gray-400">Belum ada remote access rule.</p>
-                        </div>
+                        <div class="border border-gray-100 rounded-xl p-8 text-center text-sm text-gray-400">Belum ada remote access rule.</div>
                         @endforelse
                     @else
-                    <div class="border border-gray-100 rounded-xl p-8 text-center">
-                        <i class="fas fa-exclamation-circle text-4xl text-gray-300 mb-3"></i>
-                        <p class="text-sm text-gray-400">Buat service terlebih dahulu untuk mengatur remote access.</p>
-                    </div>
+                    <div class="border border-gray-100 rounded-xl p-8 text-center text-sm text-gray-400">Buat service terlebih dahulu untuk mengatur remote access.</div>
                     @endif
                 </div>
 
-                <div x-show="activeTab === 'veip'" class="space-y-3">
+                <div x-show="activeTab === 'veip'" x-cloak class="space-y-3">
                     <div class="border border-gray-100 rounded-xl p-4">
                         <div class="flex items-center justify-between">
                             <div>
@@ -496,87 +603,289 @@ $pelangganSearchOptionsModal = $pelanggans->map(function ($pelanggan) {
                             </div>
                             <span class="badge badge-muted">{{ $onu->veip_status ?? 'Down' }}</span>
                         </div>
-                        <div class="grid grid-cols-2 gap-3 text-xs text-gray-500 mt-3">
-                            <p>Access VLAN: {{ $onu->veip_access_vlan ?? '-' }}</p>
-                            <p>Trunk VLANs: {{ $onu->veip_trunk_vlans ?? '-' }}</p>
-                        </div>
                     </div>
                 </div>
+                @endif
 
-                <div x-show="activeTab === 'tr069'" class="space-y-3">
-                    <div class="border border-gray-100 rounded-xl p-4">
-                        <p class="text-sm font-semibold text-gray-900">TR-069 Settings</p>
-                        <div class="grid grid-cols-2 gap-3 text-xs text-gray-500 mt-3">
-                            <p>ACS URL: {{ $onu->tr069_acs_url ?? 'N/A' }}</p>
-                            <p>Username: {{ $onu->tr069_username ?? 'N/A' }}</p>
-                            <p>Password: {{ $onu->tr069_password ?? 'N/A' }}</p>
-                            <p>VLAN: {{ $onu->tr069_vlan ?? 'untagged' }}</p>
+                <div x-show="activeTab === 'tr069'" x-cloak class="space-y-5">
+                    @if(!$onu->hasGenieAcs())
+                        <div class="rounded-2xl border border-slate-200 bg-slate-50 p-6 text-center space-y-2">
+                            <i class="fas fa-satellite-dish text-3xl text-slate-300"></i>
+                            <p class="text-sm font-semibold text-slate-700">Belum Terhubung ke GenieACS</p>
+                            <p class="text-xs text-slate-500">Perangkat ini belum ditemukan di server GenieACS. Jalankan Sync GenieACS setelah ONT melapor ke ACS URL Anda.</p>
                         </div>
-                    </div>
+                    @else
+                        <!-- ACS Device Summary -->
+                        <div class="border border-gray-100 rounded-2xl p-4 bg-gray-50/60 space-y-4">
+                            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                                <div>
+                                    <p class="text-sm font-semibold text-gray-900">Identitas TR-069 / GenieACS</p>
+                                    <p class="text-xs font-mono text-gray-500">{{ $onu->genieacs_device_id }}</p>
+                                </div>
+                                <div class="flex flex-wrap gap-2">
+                                    <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold {{ $acsOnline ? 'bg-teal-100 text-teal-800' : 'bg-gray-200 text-gray-700' }}">
+                                        {{ $acsOnline ? 'ACS Online' : 'ACS Idle / Offline' }}
+                                    </span>
+                                    <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-indigo-100 text-indigo-800">
+                                        {{ $genieAcsSnapshot['data_model'] ?? 'TR-098' }}
+                                    </span>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+                                <div>
+                                    <p class="text-gray-400 uppercase">Last Inform</p>
+                                    <p class="font-semibold text-gray-900 mt-0.5">{{ optional($onu->acs_last_inform_at)->format('d/m/Y H:i') ?? '-' }}</p>
+                                </div>
+                                <div>
+                                    <p class="text-gray-400 uppercase">Firmware</p>
+                                    <p class="font-semibold text-gray-900 mt-0.5">{{ $onu->acs_software_version ?? '-' }}</p>
+                                </div>
+                                <div>
+                                    <p class="text-gray-400 uppercase">WAN IP</p>
+                                    <p class="font-mono font-semibold text-gray-900 mt-0.5">{{ $onu->acs_wan_ip ?? '-' }}</p>
+                                </div>
+                                <div>
+                                    <p class="text-gray-400 uppercase">ONT RX Power</p>
+                                    <p class="font-semibold text-gray-900 mt-0.5">{{ $onu->acs_rx_power !== null ? $onu->acs_rx_power . ' dBm' : '-' }}</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- WAN PPPoE Info + Optional Write Form -->
+                        <div class="border border-gray-100 rounded-2xl p-4 space-y-3">
+                            <div class="flex items-center justify-between gap-2">
+                                <div>
+                                    <p class="text-sm font-semibold text-gray-900">WAN PPPoE (Terbaca dari ONT)</p>
+                                    <p class="text-xs text-gray-500">Username PPPoE saat ini: <strong class="font-mono text-gray-900">{{ $onu->acs_pppoe_username ?? '-' }}</strong> · Status: {{ $acsWan['connection_status'] ?? '-' }}</p>
+                                </div>
+                                <span class="px-2.5 py-1 rounded-full text-[10px] font-semibold {{ $acsAllowPppoeWrite ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600' }}">
+                                    {{ $acsAllowPppoeWrite ? 'Mode Tulis Aktif' : 'Read-Only (Aman)' }}
+                                </span>
+                            </div>
+
+                            @if($acsAllowPppoeWrite && $acsEnabled)
+                                @can('remote-onu')
+                                <form action="{{ route('onus.genieacs.pppoe', $onu) }}" method="POST"
+                                    class="pt-3 border-t border-amber-100 bg-amber-50/40 rounded-xl p-3 space-y-3 onu-action-form"
+                                    data-confirm-title="Ubah Akun PPPoE WAN?"
+                                    data-confirm-text="PERINGATAN: Salah mengetik username/password PPPoE dapat memutus internet ONT jika TR-069 tidak memakai VLAN terpisah. Lanjutkan?"
+                                    data-confirm-icon="warning"
+                                    data-confirm-button="Ya, Ubah PPPoE">
+                                    @csrf
+                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                        <div>
+                                            <label class="block text-[11px] font-semibold text-gray-600 mb-1">Username PPPoE WAN</label>
+                                            <input type="text" name="pppoe_username" value="{{ $onu->acs_pppoe_username ?? '' }}" required class="w-full px-3 py-2 text-xs border border-gray-200 rounded-xl bg-white">
+                                        </div>
+                                        <div>
+                                            <label class="block text-[11px] font-semibold text-gray-600 mb-1">Password PPPoE Baru (Opsional)</label>
+                                            <input type="password" name="pppoe_password" autocomplete="new-password" placeholder="Kosongkan jika password tidak berubah" class="w-full px-3 py-2 text-xs border border-gray-200 rounded-xl bg-white">
+                                        </div>
+                                    </div>
+                                    <div class="flex justify-end">
+                                        <button type="submit" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold">
+                                            <i class="fas fa-key mr-1.5"></i>Kirim Perubahan PPPoE ke ONT
+                                        </button>
+                                    </div>
+                                </form>
+                                @endcan
+                            @else
+                                <p class="text-[11px] text-gray-500">
+                                    <i class="fas fa-shield-alt text-teal-600 mr-1"></i>Ubah PPPoE WAN sengaja dikunci dalam mode aman agar ONT tidak putus koneksi karena salah ketik. Anda dapat mengaktifkannya kapan saja di <a href="{{ route('settings.index') }}#genieacs" class="underline text-teal-700 font-semibold">Pengaturan Sistem → GenieACS</a>.
+                                </p>
+                            @endif
+                        </div>
+
+                        <!-- GenieACS Task Logs -->
+                        <div class="space-y-2">
+                            <h3 class="text-sm font-semibold text-gray-900">Riwayat Perintah Remote GenieACS</h3>
+                            <div class="overflow-x-auto border border-gray-100 rounded-2xl">
+                                <table class="w-full text-xs">
+                                    <thead class="bg-gray-50 text-gray-500 uppercase text-[11px]">
+                                        <tr>
+                                            <th class="px-3 py-2 text-left">Waktu</th>
+                                            <th class="px-3 py-2 text-left">Aksi</th>
+                                            <th class="px-3 py-2 text-left">Status</th>
+                                            <th class="px-3 py-2 text-left">Ringkasan</th>
+                                            <th class="px-3 py-2 text-left">Operator</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-gray-100">
+                                        @forelse($genieAcsTaskLogs as $log)
+                                        <tr>
+                                            <td class="px-3 py-2 text-gray-500 whitespace-nowrap">{{ $log->created_at->format('d/m H:i') }}</td>
+                                            <td class="px-3 py-2 font-mono text-gray-700">{{ $log->task_type }}</td>
+                                            <td class="px-3 py-2">
+                                                @if($log->status === 'executed')
+                                                    <span class="badge badge-success">Executed</span>
+                                                @elseif($log->status === 'queued')
+                                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800">Queued</span>
+                                                @else
+                                                    <span class="badge badge-danger">Failed</span>
+                                                @endif
+                                            </td>
+                                            <td class="px-3 py-2 text-gray-700">
+                                                {{ $log->summary }}
+                                                @if($log->error_message)
+                                                    <p class="text-[11px] text-rose-600 mt-0.5">{{ $log->error_message }}</p>
+                                                @endif
+                                            </td>
+                                            <td class="px-3 py-2 text-gray-500">{{ $log->user?->name ?? 'System' }}</td>
+                                        </tr>
+                                        @empty
+                                        <tr>
+                                            <td colspan="5" class="px-3 py-4 text-center text-gray-400">Belum ada perintah remote GenieACS untuk perangkat ini.</td>
+                                        </tr>
+                                        @endforelse
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    @endif
                 </div>
             </div>
         </div>
 
-        <div class="space-y-6">
-            <!-- Traffic Monitoring -->
-            <div class="app-card">
-                <div class="flex items-center justify-between mb-4">
-                    <div>
-                        <h2 class="section-title">Traffic Monitoring</h2>
-                        <p class="text-xs text-gray-500">Upload & Download Bandwidth</p>
+        <div class="space-y-5">
+            <!-- Ringkasan Pelanggan & Koneksi -->
+            <div class="app-card !p-5 space-y-3">
+                <div class="flex items-center justify-between">
+                    <h2 class="section-title">Pelanggan &amp; Koneksi</h2>
+                    @can('manage-onu')
+                    <button type="button" @click="showInfoModal = true" class="text-xs font-semibold text-blue-600 hover:underline">
+                        <i class="fas fa-link mr-1"></i>{{ $onu->pelanggan ? 'Ubah' : 'Tautkan' }}
+                    </button>
+                    @endcan
+                </div>
+
+                @if($onu->pelanggan)
+                    <div class="rounded-xl border border-emerald-100 bg-emerald-50/50 p-3 space-y-1">
+                        <div class="flex items-center justify-between gap-2">
+                            <p class="text-sm font-bold text-gray-900">{{ $onu->pelanggan->nama }}</p>
+                            <span class="badge {{ $onu->pelanggan->status === 'aktif' ? 'badge-success' : 'badge-danger' }}">{{ strtoupper($onu->pelanggan->status) }}</span>
+                        </div>
+                        <p class="text-xs font-mono text-gray-600">PPPoE: {{ $onu->pelanggan->pppoe ?? '-' }}</p>
+                        @if($onu->odp)
+                            <p class="text-xs text-gray-500">ODP: {{ $onu->odp->kode_odp }} — {{ $onu->odp->nama }}</p>
+                        @endif
+                        <div class="pt-1">
+                            <a href="{{ route('pelanggans.show', $onu->pelanggan) }}" class="text-xs font-semibold text-blue-600 hover:underline">
+                                Lihat Detail Pelanggan <i class="fas fa-arrow-right ml-1 text-[10px]"></i>
+                            </a>
+                        </div>
                     </div>
-                    <button type="button" @click="refreshTraffic()" class="text-xs text-blue-600 hover:text-blue-700">
-                        <i class="fas fa-sync" :class="{ 'fa-spin': loadingTraffic }"></i> Refresh
+                @else
+                    <div class="rounded-xl border border-amber-200 bg-amber-50/60 p-3 text-xs text-amber-800 space-y-2">
+                        <p class="font-semibold"><i class="fas fa-unlink mr-1"></i>Belum tertaut ke pelanggan</p>
+                        <p class="text-[11px]">Tautkan ONT ini ke pelanggan agar muncul di profil pelanggan &amp; perintah <code>/cek</code> Telegram.</p>
+                    </div>
+                @endif
+
+                <div class="grid grid-cols-2 gap-2.5 text-xs pt-1">
+                    <div class="rounded-xl bg-gray-50 border border-gray-100 p-2.5">
+                        <p class="text-[10px] uppercase text-gray-400">WAN IP</p>
+                        <p class="font-mono font-semibold text-gray-800 mt-0.5 truncate">{{ $onu->acs_wan_ip ?? $onu->ip_address ?? '-' }}</p>
+                    </div>
+                    <div class="rounded-xl bg-gray-50 border border-gray-100 p-2.5">
+                        <p class="text-[10px] uppercase text-gray-400">Client WiFi/LAN</p>
+                        <p class="font-semibold text-gray-800 mt-0.5">{{ $onu->acs_connected_hosts_count }} aktif</p>
+                    </div>
+                    <div class="rounded-xl bg-gray-50 border border-gray-100 p-2.5 col-span-2">
+                        <p class="text-[10px] uppercase text-gray-400">SSID Utama</p>
+                        <p class="font-semibold text-gray-800 mt-0.5 truncate">
+                            {{ $onu->acs_ssid_24 ?? '-' }}
+                            @if($onu->acs_ssid_5)
+                                <span class="text-gray-400 font-normal"> · 5G: {{ $onu->acs_ssid_5 }}</span>
+                            @endif
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Riwayat Event ONU (Data Asli) -->
+            <div class="app-card !p-5 space-y-3">
+                <div class="flex items-center justify-between">
+                    <h2 class="section-title">Riwayat Event ONU</h2>
+                    <span class="text-[11px] text-gray-400">{{ $onu->events->count() }} terbaru</span>
+                </div>
+                <div class="space-y-2 text-xs">
+                    @forelse($onu->events as $event)
+                    <div class="flex items-start gap-2.5 rounded-xl border border-gray-100 px-3 py-2">
+                        <span class="w-2 h-2 rounded-full mt-1.5 shrink-0 {{ in_array($event->event_type, ['online', 'recovered', 'status_online']) ? 'bg-emerald-500' : (in_array($event->event_type, ['los', 'offline', 'dying_gasp']) ? 'bg-rose-500' : 'bg-blue-500') }}"></span>
+                        <div class="min-w-0 flex-1">
+                            <p class="font-semibold text-gray-800">{{ ucfirst(str_replace('_', ' ', $event->event_type)) }}</p>
+                            @if($event->description)
+                                <p class="text-[11px] text-gray-500 truncate" title="{{ $event->description }}">{{ $event->description }}</p>
+                            @endif
+                            <p class="text-[10px] text-gray-400 mt-0.5">{{ $event->created_at->format('d/m/Y H:i') }}</p>
+                        </div>
+                    </div>
+                    @empty
+                    <p class="text-xs text-gray-400 py-2 text-center">Belum ada riwayat event OLT/ONU.</p>
+                    @endforelse
+                </div>
+            </div>
+
+            <!-- Aksi Cepat (Nyata) -->
+            <div class="app-card !p-5 space-y-2.5">
+                <h2 class="section-title">Aksi Cepat</h2>
+                @can('manage-onu')
+                <button type="button" @click="showInfoModal = true" class="btn-secondary w-full text-xs py-2">
+                    <i class="fas fa-user-tag mr-1.5"></i>Edit Info / Tautkan Pelanggan
+                </button>
+                @endcan
+                @if($onu->hasGenieAcs() && $acsEnabled)
+                    @can('remote-onu')
+                    <form action="{{ route('onus.genieacs.summon', $onu) }}" method="POST">
+                        @csrf
+                        <button type="submit" class="btn-secondary w-full text-xs py-2">
+                            <i class="fas fa-sync mr-1.5"></i>Summon / Refresh GenieACS
+                        </button>
+                    </form>
+                    @endcan
+                @endif
+                @can('manage-company-profile')
+                <a href="{{ route('settings.index') }}#genieacs" class="btn-secondary w-full text-xs py-2 justify-center inline-flex items-center">
+                    <i class="fas fa-cog mr-1.5"></i>Pengaturan GenieACS
+                </a>
+                @endcan
+                @can('manage-onu')
+                <form action="{{ route('onus.destroy', $onu) }}" method="POST" onsubmit="return confirm('Yakin hapus ONU ini dari database lokal?')">
+                    @csrf @method('DELETE')
+                    <button type="submit" class="btn-danger w-full text-xs py-2">
+                        <i class="fas fa-trash mr-1.5"></i>Hapus ONU
+                    </button>
+                </form>
+                @endcan
+            </div>
+
+            @if($onu->olt)
+            <!-- Traffic Monitoring (hanya bila terhubung OLT) -->
+            <div class="app-card !p-5">
+                <div class="flex items-center justify-between mb-3">
+                    <div>
+                        <h2 class="section-title">Traffic OLT</h2>
+                        <p class="text-[11px] text-gray-400">Estimasi bandwidth port PON</p>
+                    </div>
+                    <button type="button" @click="refreshTraffic()" class="text-xs text-blue-600 hover:text-blue-700 font-semibold">
+                        <i class="fas fa-sync" :class="{ 'fa-spin': loadingTraffic }"></i>
                     </button>
                 </div>
-
-                <!-- Current Speed -->
-                <div class="grid grid-cols-2 gap-4 mb-4">
-                    <div class="bg-blue-50 rounded-xl p-4 border border-blue-100">
-                        <p class="text-xs text-blue-600 uppercase tracking-wide mb-1">Download</p>
-                        <p class="text-2xl font-bold text-blue-700" x-text="currentDownload + ' Mbps'">0 Mbps</p>
+                <div class="grid grid-cols-2 gap-3 mb-3">
+                    <div class="bg-blue-50 rounded-xl p-3 border border-blue-100">
+                        <p class="text-[10px] text-blue-600 uppercase font-semibold">Download</p>
+                        <p class="text-lg font-bold text-blue-700" x-text="currentDownload + ' Mbps'">0 Mbps</p>
                     </div>
-                    <div class="bg-green-50 rounded-xl p-4 border border-green-100">
-                        <p class="text-xs text-green-600 uppercase tracking-wide mb-1">Upload</p>
-                        <p class="text-2xl font-bold text-green-700" x-text="currentUpload + ' Mbps'">0 Mbps</p>
+                    <div class="bg-green-50 rounded-xl p-3 border border-green-100">
+                        <p class="text-[10px] text-green-600 uppercase font-semibold">Upload</p>
+                        <p class="text-lg font-bold text-green-700" x-text="currentUpload + ' Mbps'">0 Mbps</p>
                     </div>
                 </div>
-
-                <!-- Chart -->
-                <div class="relative" style="height: 250px;">
+                <div class="relative" style="height: 170px;">
                     <canvas id="trafficChart" x-ref="trafficChart"></canvas>
                 </div>
             </div>
-
-            <div class="app-card">
-                <h2 class="section-title">Log Monitoring</h2>
-                <div class="mt-3 space-y-2 text-xs text-gray-600">
-                    <p>Uptime: {{ $onu->uptime_formatted }}</p>
-                    <p>Durasi Online: {{ gmdate('H:i:s', $onu->duration_online) }}</p>
-                </div>
-                <div class="mt-4 space-y-3 text-xs text-gray-500">
-                    @foreach(range(1,6) as $i)
-                    <div class="flex items-center gap-2">
-                        <span class="w-2 h-2 rounded-full {{ $i % 2 ? 'bg-green-500' : 'bg-yellow-500' }}"></span>
-                        <span>{{ now()->subMinutes($i * 5)->format('Y-m-d H:i') }}</span>
-                        <span>{{ $i % 2 ? 'Online' : 'DyingGasp' }}</span>
-                    </div>
-                    @endforeach
-                </div>
-            </div>
-            <div class="app-card">
-                <h2 class="section-title">Aksi Cepat</h2>
-                <div class="space-y-2 text-sm">
-                    <button class="btn-secondary w-full"><i class="fas fa-sync mr-2"></i>Sync Data Lokal</button>
-                    <button class="btn-secondary w-full"><i class="fas fa-file-export mr-2"></i>Export Config</button>
-                    @can('manage-onu')
-                    <form action="{{ route('onus.destroy', $onu) }}" method="POST" onsubmit="return confirm('Yakin hapus ONU ini?')">
-                        @csrf @method('DELETE')
-                        <button type="submit" class="btn-danger w-full"><i class="fas fa-trash mr-2"></i>Hapus ONU</button>
-                    </form>
-                    @endcan
-                </div>
-            </div>
+            @endif
         </div>
     </div>
 </div>

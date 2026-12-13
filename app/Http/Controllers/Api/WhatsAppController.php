@@ -286,7 +286,7 @@ class WhatsAppController extends Controller
      */
     private function createPaymentMessage($pembayaran, $dueDate, bool $isOverdue, int $daysOverdue): string
     {
-        $companyName = config('app.company_name', 'BCM');
+        $companyName = config('app.company_name', 'andri.net');
         $companyPhone = config('app.company_phone', '');
 
         $message = "🏢 *{$companyName}*\n\n";

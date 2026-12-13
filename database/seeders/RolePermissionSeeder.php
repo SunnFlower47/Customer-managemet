@@ -125,6 +125,11 @@ class RolePermissionSeeder extends Seeder
             'view-speed-profile',
             'manage-speed-profile',
 
+            // GenieACS / Remote ONT (TR-069)
+            'view-genieacs',
+            'manage-genieacs',
+            'remote-onu',
+
             // Ticket Management
             'view-ticket',
             'create-ticket',
@@ -185,6 +190,7 @@ class RolePermissionSeeder extends Seeder
             'view-onu',
             'view-vlan',
             'view-speed-profile',
+            'view-genieacs',
         ]);
 
         // Penagih - Limited access for collectors

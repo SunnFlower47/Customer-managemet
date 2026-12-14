@@ -10,6 +10,7 @@ use App\Models\Onu;
 use App\Models\Paket;
 use App\Models\Pelanggan;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\TestCredentials;
 use Tests\TestCase;
 
 class NetworkDemoMockCommandTest extends TestCase
@@ -42,7 +43,7 @@ class NetworkDemoMockCommandTest extends TestCase
             'port' => 8729,
             'use_ssl' => true,
             'username' => 'real_api',
-            'password' => 'real_pass',
+            'password' => TestCredentials::value('real-mt'),
         ]);
 
         $realOlt = Olt::create([

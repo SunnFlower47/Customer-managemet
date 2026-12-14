@@ -10,6 +10,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
+use Tests\Support\TestCredentials;
 use Tests\TestCase;
 
 class MikrotikDashboardUiTest extends TestCase
@@ -25,6 +26,10 @@ class MikrotikDashboardUiTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin']);
         $admin->givePermissionTo(['view-mikrotik', 'manage-mikrotik']);
 
+        $routerPass = TestCredentials::value('router-ui');
+        $pppoePassA = TestCredentials::value('pppoe-alpha');
+        $pppoePassB = TestCredentials::value('pppoe-beta');
+
         $router = Mikrotik::create([
             'nama' => 'Router Core Pusat',
             'ip_address' => '103.10.20.30',
@@ -34,7 +39,7 @@ class MikrotikDashboardUiTest extends TestCase
             'isolir_profile' => 'ISOLIR_BILLING',
             'routeros_version' => 'v7.1+',
             'username' => 'billing_bot',
-            'password' => 'SuperSecretRouterPass!',
+            'password' => $routerPass,
             'location' => 'POP Utama',
             'connection_status' => 'online',
         ]);
@@ -42,7 +47,7 @@ class MikrotikDashboardUiTest extends TestCase
         MikrotikPppoeUser::create([
             'mikrotik_id' => $router->id,
             'username' => 'pelanggan_alpha',
-            'password' => 'PppoeSecretPass999',
+            'password' => $pppoePassA,
             'profile' => 'PAKET-10M',
             'remote_address' => '10.20.30.40',
             'is_active' => true,
@@ -51,7 +56,7 @@ class MikrotikDashboardUiTest extends TestCase
         MikrotikPppoeUser::create([
             'mikrotik_id' => $router->id,
             'username' => 'pelanggan_beta',
-            'password' => 'PppoeSecretPass888',
+            'password' => $pppoePassB,
             'profile' => 'PAKET-20M',
             'is_active' => false,
         ]);
@@ -78,8 +83,8 @@ class MikrotikDashboardUiTest extends TestCase
             ->assertOk()
             ->assertSee('pelanggan_alpha')
             ->assertDontSee('pelanggan_beta')
-            ->assertDontSee('PppoeSecretPass999')
-            ->assertDontSee('SuperSecretRouterPass!');
+            ->assertDontSee($pppoePassA)
+            ->assertDontSee($routerPass);
     }
 
     public function test_create_customer_from_pppoe_prefills_form_and_auto_links_on_store(): void
@@ -104,13 +109,13 @@ class MikrotikDashboardUiTest extends TestCase
             'port' => 8729,
             'use_ssl' => true,
             'username' => 'api_bot',
-            'password' => 'secret123',
+            'password' => TestCredentials::value('mt-1'),
         ]);
 
         $pppoeUser = MikrotikPppoeUser::create([
             'mikrotik_id' => $router->id,
             'username' => 'andi_ciater@net',
-            'password' => 'secret_pppoe',
+            'password' => TestCredentials::value('pppoe-andi'),
             'profile' => 'PAKET-10M',
             'remote_address' => '10.10.1.55',
             'is_active' => true,
@@ -167,7 +172,7 @@ class MikrotikDashboardUiTest extends TestCase
             'port' => 8729,
             'use_ssl' => true,
             'username' => 'api_bot',
-            'password' => 'secret123',
+            'password' => TestCredentials::value('mt-2'),
         ]);
 
         // Customer has a typo in DB: "budi_typoo@net" instead of "budi_benar@net"
@@ -185,7 +190,7 @@ class MikrotikDashboardUiTest extends TestCase
         $pppoeUser = MikrotikPppoeUser::create([
             'mikrotik_id' => $router->id,
             'username' => 'budi_benar@net',
-            'password' => 'secret_pppoe',
+            'password' => TestCredentials::value('pppoe-budi'),
             'profile' => 'PAKET-15M',
             'is_active' => true,
         ]);
@@ -228,13 +233,13 @@ class MikrotikDashboardUiTest extends TestCase
             'port' => 8729,
             'use_ssl' => true,
             'username' => 'api_bot',
-            'password' => 'secret123',
+            'password' => TestCredentials::value('mt-3'),
         ]);
 
         $pppoeConflict = MikrotikPppoeUser::create([
             'mikrotik_id' => $router2->id,
             'username' => 'budi_benar@net',
-            'password' => 'x',
+            'password' => TestCredentials::value('pppoe-conf'),
             'profile' => 'PAKET-15M',
         ]);
 

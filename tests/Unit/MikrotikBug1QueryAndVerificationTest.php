@@ -5,6 +5,7 @@ namespace Tests\Unit;
 use App\Models\Mikrotik;
 use App\Services\MikrotikService;
 use Tests\Support\FakeRouterOsStream;
+use Tests\Support\TestCredentials;
 use Tests\TestCase;
 
 class MikrotikBug1QueryAndVerificationTest extends TestCase
@@ -39,7 +40,7 @@ class MikrotikBug1QueryAndVerificationTest extends TestCase
             'ip_address' => $ip,
             'port' => 8728,
             'username' => 'admin',
-            'password' => 'secret',
+            'password' => TestCredentials::value('bug1-mt'),
             'is_active' => true,
         ]);
         $router->id = $id;

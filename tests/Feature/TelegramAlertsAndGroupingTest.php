@@ -25,6 +25,7 @@ use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Mockery;
+use Tests\Support\TestCredentials;
 use Tests\TestCase;
 
 class TelegramAlertsAndGroupingTest extends TestCase
@@ -37,7 +38,7 @@ class TelegramAlertsAndGroupingTest extends TestCase
         $this->seed(RolePermissionSeeder::class);
 
         config([
-            'telegram.bot_token' => 'test-token',
+            'telegram.bot_token' => TestCredentials::botToken('100020', 'alerts'),
             'telegram.retries' => 0,
             'telegram.alert.cooldown_seconds' => 300,
             'telegram.alert.anti_flap_polls' => 2,
@@ -180,7 +181,7 @@ class TelegramAlertsAndGroupingTest extends TestCase
             'ip_address' => '10.10.10.1',
             'port' => 8728,
             'username' => 'admin',
-            'password' => 'secret',
+            'password' => TestCredentials::value('health-mt'),
             'is_active' => true,
             'connection_status' => 'online',
         ]);

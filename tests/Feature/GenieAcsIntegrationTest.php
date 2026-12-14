@@ -17,6 +17,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
+use Tests\Support\TestCredentials;
 use Tests\TestCase;
 
 class GenieAcsIntegrationTest extends TestCase
@@ -124,12 +125,12 @@ class GenieAcsIntegrationTest extends TestCase
         app(GenieAcsSyncService::class)->syncAll(null, true);
         $onu = Onu::where('serial_number', 'ZTEGDM000201')->firstOrFail();
 
-        $secretPassword = 'MySuperSecretWifi99!';
+        $wifiPass = TestCredentials::value('wifi-acs');
 
         $response = $this->actingAs($user)->post(route('onus.genieacs.wifi', $onu), [
             'wlan_index' => 1,
             'ssid' => 'ANDRINET-BARU-24G',
-            'password' => $secretPassword,
+            'password' => $wifiPass,
             'enabled' => '1',
         ]);
 
@@ -143,11 +144,11 @@ class GenieAcsIntegrationTest extends TestCase
         $this->assertNotNull($taskLog);
         $this->assertSame('executed', $taskLog->status);
         $this->assertSame('[REDACTED]', $taskLog->payload_redacted['password'] ?? null);
-        $this->assertStringNotContainsString($secretPassword, json_encode($taskLog->toArray()));
+        $this->assertStringNotContainsString($wifiPass, json_encode($taskLog->toArray()));
 
         $audit = AuditTrail::where('event', 'genieacs_update_wifi')->latest()->first();
         $this->assertNotNull($audit);
-        $this->assertStringNotContainsString($secretPassword, json_encode($audit->toArray()));
+        $this->assertStringNotContainsString($wifiPass, json_encode($audit->toArray()));
     }
 
     public function test_remote_actions_enforce_spatie_permission_and_flexible_pppoe_write_toggle(): void
@@ -162,11 +163,12 @@ class GenieAcsIntegrationTest extends TestCase
             ->assertForbidden();
 
         // User with remote-onu permission: PPPoE write blocked by default (allow_pppoe_write=false)
+        $pppoePass = TestCredentials::value('pppoe-acs');
         $operator = $this->createUserWithPermissions(['view-onu', 'remote-onu']);
         $this->actingAs($operator)
             ->post(route('onus.genieacs.pppoe', $onu), [
                 'pppoe_username' => 'baru@pusat',
-                'pppoe_password' => 'PassBaru123',
+                'pppoe_password' => $pppoePass,
             ])
             ->assertSessionHas('error');
 
@@ -186,23 +188,24 @@ class GenieAcsIntegrationTest extends TestCase
         $this->actingAs($operator)
             ->post(route('onus.genieacs.pppoe', $onu), [
                 'pppoe_username' => 'baru@pusat',
-                'pppoe_password' => 'PassBaru123',
+                'pppoe_password' => $pppoePass,
             ])
             ->assertSessionHas('success');
 
         $pppoeLog = GenieAcsTaskLog::where('task_type', 'update_pppoe')->latest()->first();
         $this->assertNotNull($pppoeLog);
         $this->assertSame('executed', $pppoeLog->status);
-        $this->assertStringNotContainsString('PassBaru123', json_encode($pppoeLog->toArray()));
+        $this->assertStringNotContainsString($pppoePass, json_encode($pppoeLog->toArray()));
     }
 
     public function test_live_http_client_handles_202_queued_task_with_bearer_auth(): void
     {
+        $nbiToken = TestCredentials::value('nbi-bearer');
         config()->set('genieacs.mock_mode', false);
         config()->set('genieacs.enabled', true);
         config()->set('genieacs.nbi_url', 'https://acs-api.example.test');
         config()->set('genieacs.auth.type', 'bearer');
-        config()->set('genieacs.auth.token', 'super-secret-nbi-token');
+        config()->set('genieacs.auth.token', $nbiToken);
 
         Http::fake([
             'https://acs-api.example.test/devices/*/tasks*' => Http::response([
@@ -227,9 +230,9 @@ class GenieAcsIntegrationTest extends TestCase
         $this->assertSame('queued', $result['status']);
         $this->assertSame('task-202-queued', $result['task_id']);
 
-        Http::assertSent(function ($request) {
+        Http::assertSent(function ($request) use ($nbiToken) {
             return str_contains($request->url(), '/devices/00259E-F670L-ZTEGLIVE0001/tasks?connection_request')
-                && $request->hasHeader('Authorization', 'Bearer super-secret-nbi-token')
+                && $request->hasHeader('Authorization', 'Bearer ' . $nbiToken)
                 && ($request['name'] ?? null) === 'reboot';
         });
     }

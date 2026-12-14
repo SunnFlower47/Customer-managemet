@@ -29,7 +29,7 @@ Setup Docker ini sudah menyertakan **semua yang dibutuhkan aplikasi** dalam satu
    ```bash
    cp .env.docker.example .env
    ```
-   Buka `.env` dan sesuaikan `DB_PASSWORD`, `DB_ROOT_PASSWORD`, dan (opsional) `TELEGRAM_BOT_TOKEN`.
+   Buka `.env` dan wajib isi `DB_PASSWORD`, `DB_ROOT_PASSWORD`, `GENIEACS_UI_JWT_SECRET` (jika memakai `--profile genieacs`), serta opsional `TELEGRAM_BOT_TOKEN`.
 
 3. **Build & nyalakan semua container:**
    - **Tanpa GenieACS (ringan, hanya Web Billing + MySQL + Worker + Scheduler):**
@@ -62,7 +62,7 @@ Jika ingin membawa data pelanggan & tagihan dari PC lama ke Docker di laptop bar
 1. **Export SQL dari PC lama** (dari Herd/MySQL atau menu Backup di Settings).
 2. **Import ke container MySQL Docker di laptop baru:**
    ```bash
-   docker compose exec -T mysql mysql -u billing_user -pchange_me_strong_password billing_isp < backup_lama.sql
+   docker compose exec -T mysql mysql -u billing_user -p<DB_PASSWORD_ANDA> billing_isp < backup_lama.sql
    docker compose exec app php artisan migrate --force
    ```
 

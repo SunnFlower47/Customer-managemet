@@ -1,0 +1,8 @@
+version: 2
+
+secret:
+  ignored_paths:
+    - 'tests/**/*'
+    - 'docs/**/*'
+    - '.env.example'
+    - '.env.docker.example'

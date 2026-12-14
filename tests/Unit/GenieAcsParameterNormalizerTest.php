@@ -3,6 +3,7 @@
 namespace Tests\Unit;
 
 use App\Services\GenieAcs\GenieAcsParameterNormalizer;
+use Tests\Support\TestCredentials;
 use Tests\TestCase;
 
 class GenieAcsParameterNormalizerTest extends TestCase
@@ -50,7 +51,7 @@ class GenieAcsParameterNormalizerTest extends TestCase
                                 'SSID' => ['_value' => 'HOME-24G'],
                                 'Standard' => ['_value' => 'n'],
                                 'Channel' => ['_value' => 6],
-                                'PreSharedKey' => ['1' => ['KeyPassphrase' => ['_value' => 'rahasia123']]],
+                                'PreSharedKey' => ['1' => ['KeyPassphrase' => ['_value' => TestCredentials::value('wlan-norm')]]],
                             ],
                             '5' => [
                                 'Enable' => ['_value' => true],

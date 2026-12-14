@@ -14,6 +14,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Models\Permission;
 use Tests\Support\FakeSnmpClient;
+use Tests\Support\TestCredentials;
 use Tests\TestCase;
 
 class OltProfileVerifyCommandTest extends TestCase
@@ -47,12 +48,13 @@ class OltProfileVerifyCommandTest extends TestCase
     {
         Storage::fake('local');
 
+        $commVal = TestCredentials::value('vrf-comm');
         $olt = Olt::create([
             'kode_olt' => 'OLT-VRF-PASS',
             'nama' => 'OLT Verify Pass',
             'ip_address' => '10.22.33.44',
             'port' => 161,
-            'snmp_community' => 'super-secret-comm',
+            'snmp_community' => $commVal,
             'snmp_version' => '2c',
             'vendor' => 'ZTE',
             'model' => 'C600',
@@ -86,7 +88,7 @@ class OltProfileVerifyCommandTest extends TestCase
 
         $json = Storage::disk('local')->get($files[0]);
         $this->assertStringNotContainsString('10.22.33.44', $json);
-        $this->assertStringNotContainsString('super-secret-comm', $json);
+        $this->assertStringNotContainsString($commVal, $json);
         $this->assertStringNotContainsString('ZTEG12345678', $json);
         $this->assertStringNotContainsString('Budi Santoso', $json);
 

@@ -14,6 +14,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Mockery;
 use Tests\Support\FakeSnmpClient;
+use Tests\Support\TestCredentials;
 use Tests\TestCase;
 
 class OltProbeAndAntiFlapUiTest extends TestCase
@@ -64,13 +65,18 @@ class OltProbeAndAntiFlapUiTest extends TestCase
     {
         Storage::fake('local');
 
+        $commVal = TestCredentials::value('probe-comm');
+        $oltPass = TestCredentials::value('probe-olt');
+        $cliComm = TestCredentials::value('probe-ro');
+        $cliPass = TestCredentials::value('probe-cli');
+
         $olt = Olt::create([
             'kode_olt' => 'OLT-PROBE-2',
             'nama' => 'OLT Lapangan',
             'ip_address' => '192.168.88.10',
-            'snmp_community' => 'super_secret_comm',
+            'snmp_community' => $commVal,
             'username' => 'netadmin',
-            'password' => 'pass_rahasia',
+            'password' => $oltPass,
             'connection_type' => 'snmp',
         ]);
 
@@ -88,7 +94,7 @@ class OltProbeAndAntiFlapUiTest extends TestCase
 
         $fakeSnmp = new FakeSnmpClient();
         $fakeSnmp->scalars = [
-            '1.3.6.1.2.1.1.1.0' => 'DEMO-FAKE-OLT at 192.168.88.10 comm super_secret_comm SN ZTEGC8A57F6B',
+            '1.3.6.1.2.1.1.1.0' => "DEMO-FAKE-OLT at 192.168.88.10 comm {$commVal} SN ZTEGC8A57F6B",
             '1.3.6.1.2.1.1.2.0' => '1.3.6.1.4.1.999999.1.1',
             '1.3.6.1.2.1.1.3.0' => '123456',
             '1.3.6.1.2.1.1.5.0' => 'OLT-BARAT',
@@ -110,8 +116,8 @@ class OltProbeAndAntiFlapUiTest extends TestCase
             ->with(Mockery::any(), 'show version')
             ->andReturn(implode("\n", [
                 'DemoOS Version v1.4 IP 192.168.88.10',
-                'snmp-server community comm_rahasia_ro',
-                'password super_password_99',
+                "snmp-server community {$cliComm}",
+                "password {$cliPass}",
                 'Name: Budi Santoso Cibatu',
                 'Description: Rumah Ibu Siti Jl Merdeka 10',
                 'onu 1/1/1:1 "Pelanggan Khusus Rahasia" sn HWTC99887766 mac AA-BB-CC-DD-EE-FF',
@@ -132,10 +138,10 @@ class OltProbeAndAntiFlapUiTest extends TestCase
         $content = Storage::disk('local')->get($files[0]);
         foreach ([
             '192.168.88.10',
-            'super_secret_comm',
-            'comm_rahasia_ro',
-            'pass_rahasia',
-            'super_password_99',
+            $commVal,
+            $cliComm,
+            $oltPass,
+            $cliPass,
             'ZTEGC8A57F6B',
             'HWTC99887766',
             '00:11:22:33:44:55',

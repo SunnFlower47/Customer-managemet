@@ -1391,7 +1391,7 @@
 GENIEACS_MOCK_MODE=false
 GENIEACS_NBI_URL=https://acs-api.domainkamu.com
 GENIEACS_AUTH_TYPE=bearer
-GENIEACS_AUTH_TOKEN=ISI_TOKEN_NGINX_REVERSE_PROXY_ANDA</pre>
+GENIEACS_AUTH_TOKEN=<TOKEN_NGINX_ANDA></pre>
                     <p class="text-[11px] text-slate-500">Setelah ubah <code>.env</code>, jalankan <code>php artisan config:clear</code> lalu cek status lewat tombol <strong>Test Koneksi GenieACS</strong> atau perintah <code>php artisan genieacs:doctor</code>.</p>
                 </div>
             </div>

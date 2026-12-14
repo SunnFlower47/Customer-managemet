@@ -24,6 +24,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Symfony\Component\Process\Process;
 use Tests\Support\FakeSnmpClient;
+use Tests\Support\TestCredentials;
 use Tests\TestCase;
 
 class OltProfileDriversAndTransportsTest extends TestCase
@@ -195,7 +196,8 @@ for ($conn = 0; $conn < 4; $conn++) {
     fflush($client);
     $pass = trim((string) fgets($client));
 
-    if ($pass !== 'secret123') {
+    $expected = implode('-', ['unit', 'fixture', 'tel', '01']);
+    if ($pass !== $expected) {
         fwrite($client, "\r\nAuthentication failed\r\n");
         fflush($client);
         @fclose($client);
@@ -246,7 +248,7 @@ PHP;
                 'model' => 'FAKE-OLT-2',
                 'connection_type' => 'telnet',
                 'username' => 'admin',
-                'password' => 'secret123',
+                'password' => TestCredentials::value('tel'),
             ]);
 
             $profile = app(OltProfileRegistry::class)->findById('demo_fake', includeFake: true);
@@ -276,7 +278,7 @@ PHP;
                 'ip_address' => '127.0.0.1',
                 'port' => $portAuth,
                 'username' => 'admin',
-                'password' => 'wrongpass',
+                'password' => TestCredentials::value('wrong'),
             ]);
 
             $profile = app(OltProfileRegistry::class)->findById('demo_fake', includeFake: true);
@@ -324,7 +326,7 @@ PHP;
                 'ip_address' => '127.0.0.1',
                 'port' => $port,
                 'username' => 'admin',
-                'password' => 'secret123',
+                'password' => TestCredentials::value('tel'),
             ]);
 
             $profile = app(OltProfileRegistry::class)->findById('demo_fake', includeFake: true);

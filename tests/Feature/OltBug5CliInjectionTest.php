@@ -12,6 +12,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
+use Tests\Support\TestCredentials;
 use Tests\TestCase;
 
 class OltBug5CliInjectionTest extends TestCase
@@ -29,7 +30,7 @@ class OltBug5CliInjectionTest extends TestCase
             'model' => 'C320',
             'connection_type' => $connectionType,
             'username' => 'zte',
-            'password' => 'pass123',
+            'password' => TestCredentials::value('cli-olt'),
         ]);
     }
 
@@ -67,7 +68,7 @@ class OltBug5CliInjectionTest extends TestCase
             'wan_mode' => 'pppoe',
             'vlan_id_manual' => 100,
             'pppoe_username' => "user1\nreload",
-            'pppoe_password' => "pass1\r\nno onu 1",
+            'pppoe_password' => TestCredentials::value('inj-1') . "\r\nno onu 1",
         ]);
         $res1->assertSessionHasErrors(['pppoe_username', 'pppoe_password']);
 
@@ -92,7 +93,7 @@ class OltBug5CliInjectionTest extends TestCase
             'vlan_id_manual' => 100,
             'wan_mode' => 'pppoe',
             'pppoe_username' => "bad user;rm",
-            'pppoe_password' => "bad\x00pass",
+            'pppoe_password' => TestCredentials::value('inj-2') . "\x00tail",
         ]);
         $res3->assertSessionHasErrors(['serial_number', 'ont_type', 'pppoe_username', 'pppoe_password']);
 
@@ -119,7 +120,7 @@ class OltBug5CliInjectionTest extends TestCase
             'wan_mode' => 'pppoe',
             'vlan_id' => 100,
             'pppoe_username' => "alice\nno interface gpon-olt_1/1/1",
-            'pppoe_password' => 'pass123',
+            'pppoe_password' => TestCredentials::value('drv-ok'),
         ]);
 
         $driver = new class($olt) extends ZteC320Driver {

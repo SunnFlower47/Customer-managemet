@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Event;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Tests\Support\FakeRouterOsStream;
+use Tests\Support\TestCredentials;
 use Tests\TestCase;
 
 class AutoIsolirAndPaymentListenerTest extends TestCase
@@ -60,7 +61,7 @@ class AutoIsolirAndPaymentListenerTest extends TestCase
         );
         $router ??= Mikrotik::firstOrCreate(
             ['ip_address' => '10.70.0.1'],
-            ['nama' => 'Router Auto', 'port' => 8728, 'username' => 'admin', 'password' => 'pass', 'isolir_profile' => 'ISOLIR']
+            ['nama' => 'Router Auto', 'port' => 8728, 'username' => 'admin', 'password' => TestCredentials::value('auto'), 'isolir_profile' => 'ISOLIR']
         );
 
         $pelanggan = Pelanggan::create([

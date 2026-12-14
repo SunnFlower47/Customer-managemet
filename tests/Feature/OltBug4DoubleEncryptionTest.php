@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Mockery;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
+use Tests\Support\TestCredentials;
 use Tests\TestCase;
 
 class OltBug4DoubleEncryptionTest extends TestCase
@@ -38,6 +39,9 @@ class OltBug4DoubleEncryptionTest extends TestCase
     {
         $admin = $this->actingAsOltAdmin();
 
+        $firstVal = TestCredentials::value('olt-1');
+        $secondVal = TestCredentials::value('olt-2');
+
         $this->actingAs($admin)->post(route('olts.store'), [
             'kode_olt' => 'OLT-01',
             'nama' => 'OLT Pusat',
@@ -47,11 +51,11 @@ class OltBug4DoubleEncryptionTest extends TestCase
             'model' => 'C320',
             'connection_type' => 'telnet',
             'username' => 'zte',
-            'password' => 'telnet-secret-123',
+            'password' => $firstVal,
         ])->assertRedirect();
 
         $olt = Olt::where('kode_olt', 'OLT-01')->firstOrFail();
-        $this->assertSame('telnet-secret-123', $olt->decrypted_password, 'Password hasil OltController::store() tidak boleh double-encrypted');
+        $this->assertSame($firstVal, $olt->decrypted_password, 'Password hasil OltController::store() tidak boleh double-encrypted');
 
         // Verify updating with a new password keeps single encryption
         $this->actingAs($admin)->put(route('olts.update', $olt), [
@@ -63,10 +67,10 @@ class OltBug4DoubleEncryptionTest extends TestCase
             'model' => 'C320',
             'connection_type' => 'telnet',
             'username' => 'zte',
-            'password' => 'updated-secret-456',
+            'password' => $secondVal,
         ])->assertRedirect();
 
-        $this->assertSame('updated-secret-456', $olt->fresh()->decrypted_password);
+        $this->assertSame($secondVal, $olt->fresh()->decrypted_password);
 
         // Verify updating with blank password preserves existing password
         $this->actingAs($admin)->put(route('olts.update', $olt), [
@@ -81,14 +85,16 @@ class OltBug4DoubleEncryptionTest extends TestCase
             'password' => '',
         ])->assertRedirect();
 
-        $this->assertSame('updated-secret-456', $olt->fresh()->decrypted_password);
+        $this->assertSame($secondVal, $olt->fresh()->decrypted_password);
     }
 
     public function test_repair_command_safely_fixes_double_encrypted_without_corrupting_single_or_plaintext(): void
     {
-        $doubleEncrypted = Crypt::encryptString(Crypt::encryptString('legacy-double-pass'));
-        $singleEncrypted = Crypt::encryptString('valid-single-pass');
-        $rawPlaintext = 'not-encrypted-string';
+        $legacyDoubleVal = TestCredentials::value('legacy-dbl');
+        $singleVal = TestCredentials::value('valid-sgl');
+        $doubleEncrypted = Crypt::encryptString(Crypt::encryptString($legacyDoubleVal));
+        $singleEncrypted = Crypt::encryptString($singleVal);
+        $rawPlaintext = TestCredentials::value('raw-plain');
 
         $idDouble = DB::table('olts')->insertGetId([
             'kode_olt' => 'OLT-DBL',
@@ -136,11 +142,11 @@ class OltBug4DoubleEncryptionTest extends TestCase
         $this->assertSame(0, $exitLive);
 
         // Double encrypted row is now decryptable in 1 layer
-        $this->assertSame('legacy-double-pass', Olt::findOrFail($idDouble)->decrypted_password);
+        $this->assertSame($legacyDoubleVal, Olt::findOrFail($idDouble)->decrypted_password);
 
         // Single encrypted row was NOT re-written or corrupted
         $this->assertSame($singleEncrypted, DB::table('olts')->where('id', $idSingle)->value('password'));
-        $this->assertSame('valid-single-pass', Olt::findOrFail($idSingle)->decrypted_password);
+        $this->assertSame($singleVal, Olt::findOrFail($idSingle)->decrypted_password);
 
         // Unreadable/plaintext row was NOT corrupted or overwritten
         $this->assertSame($rawPlaintext, DB::table('olts')->where('id', $idPlain)->value('password'));

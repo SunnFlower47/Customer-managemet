@@ -19,6 +19,7 @@ use Mockery;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Tests\Support\FakeRouterOsStream;
+use Tests\Support\TestCredentials;
 use Tests\TestCase;
 
 class Bug6SecretsAuditAndLastSeenTest extends TestCase
@@ -32,10 +33,10 @@ class Bug6SecretsAuditAndLastSeenTest extends TestCase
             'nama' => 'OLT Audit Test',
             'ip_address' => '10.50.0.1',
             'port' => 23,
-            'snmp_community' => 'super-secret-rw-community',
+            'snmp_community' => TestCredentials::value('snmp-rw'),
             'connection_type' => 'telnet',
             'username' => 'zte',
-            'password' => 'telnet-secret-999',
+            'password' => TestCredentials::value('telnet-olt'),
         ]);
 
         $onu = Onu::create([
@@ -53,11 +54,11 @@ class Bug6SecretsAuditAndLastSeenTest extends TestCase
             'wan_mode' => 'pppoe',
             'vlan_id' => 100,
             'pppoe_username' => 'pelanggan01',
-            'pppoe_password' => 'pppoe-secret-xyz',
+            'pppoe_password' => TestCredentials::value('pppoe-01'),
             'wifi_config' => [
                 'enabled' => true,
                 'ssid' => 'ClientWiFi',
-                'password' => 'wifi-secret-abc',
+                'password' => TestCredentials::value('wifi-01'),
             ],
         ]);
 
@@ -76,7 +77,7 @@ class Bug6SecretsAuditAndLastSeenTest extends TestCase
             $this->assertArrayNotHasKey('pppoe_password', $old);
 
             if (isset($new['wifi_config']['password'])) {
-                $this->assertNotSame('wifi-secret-abc', $new['wifi_config']['password']);
+                $this->assertNotSame(TestCredentials::value('wifi-01'), $new['wifi_config']['password']);
             }
         }
     }
@@ -99,14 +100,17 @@ class Bug6SecretsAuditAndLastSeenTest extends TestCase
             'is_registered' => true,
         ]);
 
+        $pppoeVal = TestCredentials::value('pppoe-log');
+        $wifiVal = TestCredentials::value('wifi-log');
+
         $service = OnuService::create([
             'onu_id' => $onu->id,
             'service_id' => 1,
             'wan_mode' => 'pppoe',
             'vlan_id' => 200,
             'pppoe_username' => 'userlog01',
-            'pppoe_password' => 'SUPER_SENSITIVE_PPPOE_PASS',
-            'wifi_config' => ['enabled' => true, 'ssid' => 'SSID1', 'password' => 'SUPER_SENSITIVE_WIFI_PASS'],
+            'pppoe_password' => $pppoeVal,
+            'wifi_config' => ['enabled' => true, 'ssid' => 'SSID1', 'password' => $wifiVal],
         ]);
 
         $capturedContexts = [];
@@ -121,8 +125,8 @@ class Bug6SecretsAuditAndLastSeenTest extends TestCase
         (new OnuConfigurationService())->applyConfiguration($service);
 
         $allLogged = implode("\n", $capturedContexts);
-        $this->assertStringNotContainsString('SUPER_SENSITIVE_PPPOE_PASS', $allLogged);
-        $this->assertStringNotContainsString('SUPER_SENSITIVE_WIFI_PASS', $allLogged);
+        $this->assertStringNotContainsString($pppoeVal, $allLogged);
+        $this->assertStringNotContainsString($wifiVal, $allLogged);
     }
 
     public function test_readonly_operator_cannot_see_snmp_community_or_pppoe_password_in_ui(): void
@@ -135,12 +139,13 @@ class Bug6SecretsAuditAndLastSeenTest extends TestCase
         $operator = User::factory()->create(['role' => 'operator']);
         $operator->assignRole($operatorRole);
 
+        $commVal = TestCredentials::value('ro-comm');
         $olt = Olt::create([
             'kode_olt' => 'OLT-RO-1',
             'nama' => 'OLT ReadOnly Check',
             'ip_address' => '10.50.0.3',
             'port' => 161,
-            'snmp_community' => 'PRIVATE_RW_STRING_888',
+            'snmp_community' => $commVal,
             'connection_type' => 'snmp',
         ]);
 
@@ -150,19 +155,20 @@ class Bug6SecretsAuditAndLastSeenTest extends TestCase
 
         $oltResponse = $this->actingAs($operator)->get(route('olts.show', $olt));
         $oltResponse->assertOk();
-        $oltResponse->assertDontSee('PRIVATE_RW_STRING_888');
+        $oltResponse->assertDontSee($commVal);
 
         $router = Mikrotik::create([
             'nama' => 'MikroTik RO',
             'ip_address' => '10.50.0.4',
             'port' => 8728,
             'username' => 'admin',
-            'password' => 'routerpass',
+            'password' => TestCredentials::value('mt-ro'),
         ]);
+        $unmappedVal = TestCredentials::value('unmapped-pppoe');
         MikrotikPppoeUser::create([
             'mikrotik_id' => $router->id,
             'username' => 'unmapped01',
-            'password' => 'UNMAPPED_PLAINTEXT_SECRET_777',
+            'password' => $unmappedVal,
             'profile' => '10Mbps',
             'status' => 'enabled',
             'is_active' => false,
@@ -170,7 +176,7 @@ class Bug6SecretsAuditAndLastSeenTest extends TestCase
 
         $mikrotikResponse = $this->actingAs($operator)->get(route('mikrotik.unmapped', $router));
         $mikrotikResponse->assertOk();
-        $mikrotikResponse->assertDontSee('UNMAPPED_PLAINTEXT_SECRET_777');
+        $mikrotikResponse->assertDontSee($unmappedVal);
     }
 
     public function test_sync_pppoe_preserves_last_seen_when_user_goes_offline(): void
@@ -183,7 +189,7 @@ class Bug6SecretsAuditAndLastSeenTest extends TestCase
             'ip_address' => '10.50.0.5',
             'port' => 8728,
             'username' => 'admin',
-            'password' => 'pass',
+            'password' => TestCredentials::value('lastseen'),
         ]);
 
         $previousSeen = Carbon::create(2026, 12, 10, 14, 30, 0);

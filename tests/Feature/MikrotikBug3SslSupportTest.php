@@ -9,6 +9,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
+use Tests\Support\TestCredentials;
 use Tests\TestCase;
 
 class MikrotikBug3SslSupportTest extends TestCase
@@ -32,7 +33,7 @@ class MikrotikBug3SslSupportTest extends TestCase
             'ip_address' => '10.99.0.1',
             'port' => 8729,
             'username' => 'apiadmin',
-            'password' => 'secret123',
+            'password' => TestCredentials::value('ssl-store'),
             'use_ssl' => '1',
             'ssl_verify' => '0',
         ]);
@@ -139,7 +140,7 @@ PHP;
                 'ip_address' => '127.0.0.1',
                 'port' => $port,
                 'username' => 'admin',
-                'password' => 'secret',
+                'password' => TestCredentials::value('tls'),
                 'use_ssl' => true,
                 'ssl_verify' => true,
             ]);
@@ -158,7 +159,7 @@ PHP;
                 'ip_address' => '127.0.0.1',
                 'port' => $port,
                 'username' => 'admin',
-                'password' => 'secret',
+                'password' => TestCredentials::value('tls'),
                 'use_ssl' => true,
                 'ssl_verify' => false,
             ]);

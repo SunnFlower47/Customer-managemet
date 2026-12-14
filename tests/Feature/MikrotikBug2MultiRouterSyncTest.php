@@ -8,6 +8,7 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Tests\Support\FakeRouterOsStream;
+use Tests\Support\TestCredentials;
 use Tests\TestCase;
 
 class MikrotikBug2MultiRouterSyncTest extends TestCase
@@ -49,7 +50,7 @@ class MikrotikBug2MultiRouterSyncTest extends TestCase
             'ip_address' => '10.20.1.1',
             'port' => 8728,
             'username' => 'admin',
-            'password' => 'pass',
+            'password' => TestCredentials::value('sync-a'),
         ]);
 
         // Seed stale user that was removed on MikroTik
@@ -90,21 +91,21 @@ class MikrotikBug2MultiRouterSyncTest extends TestCase
             'ip_address' => '10.20.2.1',
             'port' => 8728,
             'username' => 'admin',
-            'password' => 'pass',
+            'password' => TestCredentials::value('sync-1'),
         ]);
         $router2 = Mikrotik::create([
             'nama' => 'Router Two',
             'ip_address' => '10.20.2.2',
             'port' => 8728,
             'username' => 'admin',
-            'password' => 'pass',
+            'password' => TestCredentials::value('sync-2'),
         ]);
         $router3 = Mikrotik::create([
             'nama' => 'Router Three',
             'ip_address' => '10.20.2.3',
             'port' => 8728,
             'username' => 'admin',
-            'password' => 'pass',
+            'password' => TestCredentials::value('sync-3'),
         ]);
 
         FakeRouterOsStream::configureRouter('10.20.2.1', ['fail_connect' => true]);

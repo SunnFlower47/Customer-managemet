@@ -17,6 +17,7 @@ use App\ValueObjects\Olt\PonLocation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use InvalidArgumentException;
 use Tests\Support\FakeSnmpClient;
+use Tests\Support\TestCredentials;
 use Tests\TestCase;
 
 class OltZteProfilesAndEngineTest extends TestCase
@@ -30,7 +31,7 @@ class OltZteProfilesAndEngineTest extends TestCase
             'nama' => 'ZTE Test OLT',
             'ip_address' => '10.99.0.10',
             'port' => 161,
-            'snmp_community' => 'secret-comm-ro',
+            'snmp_community' => TestCredentials::value('zte-ro'),
             'snmp_version' => '2c',
             'vendor' => 'ZTE',
             'model' => 'C320',

@@ -41,7 +41,7 @@ services:
       GENIEACS_UI_ACCESS_LOG_FILE: /var/log/genieacs/ui-access.log
       GENIEACS_DEBUG_FILE: /var/log/genieacs/debug.yaml
       GENIEACS_EXT_DIR: /opt/genieacs/ext
-      GENIEACS_UI_JWT_SECRET: GANTI_DENGAN_SECRET_ACAK_64_KARAKTER
+      GENIEACS_UI_JWT_SECRET: <SECRET_ACAK_64_KARAKTER>
     ports:
       # Port TR-069 untuk modem/ONT pelanggan
       - "7547:7547"
@@ -83,7 +83,7 @@ server {
 
     location / {
         # Wajib cocok dengan GENIEACS_AUTH_TOKEN di .env Laravel
-        if ($http_authorization != "Bearer GANTI_TOKEN_RAHASIA_PANJANG_ANDA") {
+        if ($http_authorization != "Bearer <TOKEN_NGINX_ANDA>") {
             return 401;
         }
 
@@ -107,7 +107,7 @@ GENIEACS_ENABLED=true
 GENIEACS_MOCK_MODE=false
 GENIEACS_NBI_URL=https://acs-api.domainkamu.com
 GENIEACS_AUTH_TYPE=bearer
-GENIEACS_AUTH_TOKEN=GANTI_TOKEN_RAHASIA_PANJANG_ANDA
+GENIEACS_AUTH_TOKEN=<TOKEN_NGINX_ANDA>
 GENIEACS_TIMEOUT_SECONDS=12
 GENIEACS_VERIFY_SSL=true
 GENIEACS_AUTO_SYNC_ENABLED=true

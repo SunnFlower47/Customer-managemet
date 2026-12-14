@@ -17,6 +17,7 @@ use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Mockery;
+use Tests\Support\TestCredentials;
 use Tests\TestCase;
 
 class TelegramCommandsAndIsolirConfirmationTest extends TestCase
@@ -29,7 +30,7 @@ class TelegramCommandsAndIsolirConfirmationTest extends TestCase
         $this->seed(RolePermissionSeeder::class);
 
         config([
-            'telegram.bot_token' => 'bot-test-token',
+            'telegram.bot_token' => TestCredentials::botToken('100021', 'cmd'),
             'telegram.retries' => 0,
             'telegram.confirmation_ttl_seconds' => 60,
             'telegram.action_rate_limit_per_hour' => 20,
@@ -318,7 +319,7 @@ class TelegramCommandsAndIsolirConfirmationTest extends TestCase
             'ip_address' => '10.0.0.1',
             'port' => 8728,
             'username' => 'admin',
-            'password' => 'secret',
+            'password' => TestCredentials::value('cmd-mt'),
             'isolir_profile' => 'ISOLIR',
             'is_active' => true,
             'connection_status' => 'online',

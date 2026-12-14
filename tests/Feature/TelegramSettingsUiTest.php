@@ -18,6 +18,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Mockery;
+use Tests\Support\TestCredentials;
 use Tests\TestCase;
 
 class TelegramSettingsUiTest extends TestCase
@@ -32,9 +33,11 @@ class TelegramSettingsUiTest extends TestCase
 
     public function test_admin_can_view_telegram_tab_without_exposing_bot_token_and_non_admin_is_blocked(): void
     {
+        $botTok = TestCredentials::botToken('100010', 'ui-hidden');
+        $whSec = TestCredentials::value('wh-hidden');
         config([
-            'telegram.bot_token' => 'secret-token-never-show-in-html',
-            'telegram.webhook_secret' => 'secret-webhook-never-show-in-html',
+            'telegram.bot_token' => $botTok,
+            'telegram.webhook_secret' => $whSec,
         ]);
 
         $admin = User::factory()->create(['role' => 'admin', 'aktif' => true]);
@@ -50,8 +53,8 @@ class TelegramSettingsUiTest extends TestCase
         $response->assertSee('Pengaturan Operasional & Notifikasi Telegram', false);
         $response->assertSee('TELEGRAM_BOT_TOKEN: Terpasang');
         $response->assertSee('900111');
-        $response->assertDontSee('secret-token-never-show-in-html');
-        $response->assertDontSee('secret-webhook-never-show-in-html');
+        $response->assertDontSee($botTok);
+        $response->assertDontSee($whSec);
 
         // Operator without manage-company-profile cannot save settings
         $this->actingAs($operator)
@@ -62,7 +65,7 @@ class TelegramSettingsUiTest extends TestCase
     public function test_saving_telegram_settings_via_ui_overrides_defaults_for_alerts_and_health_check(): void
     {
         config([
-            'telegram.bot_token' => 'test-token',
+            'telegram.bot_token' => TestCredentials::botToken('100011', 'ui-alerts'),
             'telegram.retries' => 0,
         ]);
 
@@ -133,7 +136,7 @@ class TelegramSettingsUiTest extends TestCase
             'ip_address' => '10.99.0.1',
             'port' => 8728,
             'username' => 'admin',
-            'password' => 'secret',
+            'password' => TestCredentials::value('ui-router'),
             'is_active' => true,
             'connection_status' => 'online',
         ]);
@@ -148,9 +151,10 @@ class TelegramSettingsUiTest extends TestCase
 
     public function test_admin_can_test_bot_manage_webhook_and_unlink_user_from_settings_ui(): void
     {
+        $whEnvSec = TestCredentials::value('wh-env');
         config([
-            'telegram.bot_token' => 'env-bot-token',
-            'telegram.webhook_secret' => 'env-webhook-secret',
+            'telegram.bot_token' => TestCredentials::botToken('100012', 'ui-wh'),
+            'telegram.webhook_secret' => $whEnvSec,
         ]);
 
         Http::fake([
@@ -191,7 +195,7 @@ class TelegramSettingsUiTest extends TestCase
 
         $this->assertNull($operator->fresh()->telegram_chat_id);
 
-        Http::assertSent(fn ($req) => str_contains($req->url(), '/setWebhook') && ($req->data()['secret_token'] ?? '') === 'env-webhook-secret');
+        Http::assertSent(fn ($req) => str_contains($req->url(), '/setWebhook') && ($req->data()['secret_token'] ?? '') === $whEnvSec);
         Http::assertSent(fn ($req) => str_contains($req->url(), '/deleteWebhook'));
     }
 

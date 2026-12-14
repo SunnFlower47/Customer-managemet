@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Support\PortalServerHelper;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Tests\Support\TestCredentials;
 use Tests\TestCase;
 
 class WelcomeAndLoginPortalTest extends TestCase
@@ -47,14 +48,15 @@ class WelcomeAndLoginPortalTest extends TestCase
             ->assertSee('andrinet.id')
             ->assertSee('serverbaruandri.online');
 
+        $loginCred = TestCredentials::value('portal-login');
         $user = User::factory()->create([
             'email' => 'admin@andrinet.id',
-            'password' => Hash::make('secret123'),
+            'password' => Hash::make($loginCred),
         ]);
 
         $this->post('/login', [
             'email' => 'admin@andrinet.id',
-            'password' => 'secret123',
+            'password' => $loginCred,
         ])->assertRedirect('/dashboard');
 
         $this->assertAuthenticatedAs($user);

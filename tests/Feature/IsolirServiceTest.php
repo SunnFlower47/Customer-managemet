@@ -16,6 +16,7 @@ use App\Services\MikrotikService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Tests\Support\FakeRouterOsStream;
+use Tests\Support\TestCredentials;
 use Tests\TestCase;
 
 class IsolirServiceTest extends TestCase
@@ -56,7 +57,7 @@ class IsolirServiceTest extends TestCase
             'ip_address' => '10.60.0.1',
             'port' => 8728,
             'username' => 'admin',
-            'password' => 'secret',
+            'password' => TestCredentials::value('isolir'),
             'isolir_profile' => 'ISOLIR_CUSTOM',
         ], $routerOverrides));
 

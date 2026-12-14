@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
+use Tests\Support\TestCredentials;
 use Tests\TestCase;
 
 class TelegramFoundationAndWebhookTest extends TestCase
@@ -36,7 +37,7 @@ class TelegramFoundationAndWebhookTest extends TestCase
     public function test_telegram_service_splits_over_4096_chars_and_handles_429_retry_after(): void
     {
         config([
-            'telegram.bot_token' => 'secret-bot-token',
+            'telegram.bot_token' => TestCredentials::botToken('100001', 'split'),
             'telegram.retries' => 2,
         ]);
 
@@ -74,9 +75,11 @@ class TelegramFoundationAndWebhookTest extends TestCase
 
     public function test_webhook_rejects_missing_or_invalid_secret_and_ignores_unlinked_chat(): void
     {
+        $whSecret = TestCredentials::value('wh-sec');
+        $wrongWhSecret = TestCredentials::value('wh-wrong');
         config([
-            'telegram.webhook_secret' => 'super-webhook-secret-xyz',
-            'telegram.bot_token' => 'bot-token',
+            'telegram.webhook_secret' => $whSecret,
+            'telegram.bot_token' => TestCredentials::botToken('100002', 'wh1'),
         ]);
 
         Queue::fake();
@@ -87,13 +90,13 @@ class TelegramFoundationAndWebhookTest extends TestCase
         ])->assertStatus(401);
 
         // Wrong header
-        $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'wrong-secret')
+        $this->withHeader('X-Telegram-Bot-Api-Secret-Token', $wrongWhSecret)
             ->postJson('/api/telegram/webhook', [
                 'message' => ['chat' => ['id' => 111, 'type' => 'private'], 'text' => '/status'],
             ])->assertStatus(401);
 
         // Valid secret, unlinked chat, non-command plain text -> 200 ignored, no job queued
-        $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'super-webhook-secret-xyz')
+        $this->withHeader('X-Telegram-Bot-Api-Secret-Token', $whSecret)
             ->postJson('/api/telegram/webhook', [
                 'message' => ['chat' => ['id' => 111, 'type' => 'private'], 'text' => 'halo apa kabar'],
             ])
@@ -103,7 +106,7 @@ class TelegramFoundationAndWebhookTest extends TestCase
         Queue::assertNothingPushed();
 
         // Valid secret, unlinked chat, /start command -> queued so bot can reply with linking instructions
-        $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'super-webhook-secret-xyz')
+        $this->withHeader('X-Telegram-Bot-Api-Secret-Token', $whSecret)
             ->postJson('/api/telegram/webhook', [
                 'update_id' => 9001,
                 'message' => ['chat' => ['id' => 111, 'type' => 'private'], 'text' => '/start'],
@@ -116,9 +119,10 @@ class TelegramFoundationAndWebhookTest extends TestCase
 
     public function test_webhook_accepts_valid_secret_for_linked_user_and_private_link_command(): void
     {
+        $whSecret = TestCredentials::value('wh-sec-2');
         config([
-            'telegram.webhook_secret' => 'super-webhook-secret-xyz',
-            'telegram.bot_token' => 'bot-token',
+            'telegram.webhook_secret' => $whSecret,
+            'telegram.bot_token' => TestCredentials::botToken('100003', 'wh2'),
         ]);
 
         Queue::fake();
@@ -128,7 +132,7 @@ class TelegramFoundationAndWebhookTest extends TestCase
         $user->save();
 
         // Linked user message -> dispatches ProcessTelegramUpdateJob
-        $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'super-webhook-secret-xyz')
+        $this->withHeader('X-Telegram-Bot-Api-Secret-Token', $whSecret)
             ->postJson('/api/telegram/webhook', [
                 'message' => ['chat' => ['id' => 555001, 'type' => 'private'], 'text' => '/status'],
             ])
@@ -136,7 +140,7 @@ class TelegramFoundationAndWebhookTest extends TestCase
             ->assertJson(['ok' => true]);
 
         // Unlinked private /link command -> dispatches ProcessTelegramUpdateJob
-        $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'super-webhook-secret-xyz')
+        $this->withHeader('X-Telegram-Bot-Api-Secret-Token', $whSecret)
             ->postJson('/api/telegram/webhook', [
                 'message' => ['chat' => ['id' => 777001, 'type' => 'private'], 'text' => '/link ABC12345'],
             ])
@@ -149,8 +153,8 @@ class TelegramFoundationAndWebhookTest extends TestCase
     public function test_account_linking_is_private_chat_only_one_time_and_expires_after_10_minutes(): void
     {
         config([
-            'telegram.bot_token' => 'bot-token',
-            'telegram.webhook_secret' => 'secret-123',
+            'telegram.bot_token' => TestCredentials::botToken('100004', 'link'),
+            'telegram.webhook_secret' => TestCredentials::value('wh-sec-3'),
             'telegram.link_token_ttl_minutes' => 10,
         ]);
 
@@ -197,7 +201,7 @@ class TelegramFoundationAndWebhookTest extends TestCase
 
     public function test_polling_command_processes_updates_once_and_updates_offset(): void
     {
-        config(['telegram.bot_token' => 'bot-token']);
+        config(['telegram.bot_token' => TestCredentials::botToken('100005', 'poll')]);
         Cache::forget('telegram:poll:offset');
 
         $user = User::factory()->create(['aktif' => true]);
@@ -229,7 +233,7 @@ class TelegramFoundationAndWebhookTest extends TestCase
 
     public function test_unlinked_chat_receives_linking_guide_for_start_help_and_rejection_for_isolir(): void
     {
-        config(['telegram.bot_token' => '987654321:SUPER_SECRET_BOT_TOKEN_XYZ']);
+        config(['telegram.bot_token' => TestCredentials::botToken('987654321', 'unlinked')]);
 
         $sent = [];
         Http::fake(function ($req) use (&$sent) {
@@ -277,9 +281,9 @@ class TelegramFoundationAndWebhookTest extends TestCase
 
     public function test_bot_token_never_appears_in_logs_and_debug_logs_record_safe_metadata(): void
     {
-        $secretToken = '555111222:AAFF_SECRET_TOKEN_NEVER_LOG';
+        $botToken = TestCredentials::botToken('555111222', 'nolog');
         config([
-            'telegram.bot_token' => $secretToken,
+            'telegram.bot_token' => $botToken,
             'telegram.retries' => 0,
         ]);
 
@@ -292,7 +296,7 @@ class TelegramFoundationAndWebhookTest extends TestCase
             '*/sendMessage' => Http::response([
                 'ok' => false,
                 'error_code' => 400,
-                'description' => "Bad Request at bot{$secretToken}/sendMessage",
+                'description' => "Bad Request at bot{$botToken}/sendMessage",
             ], 400),
         ]);
 
@@ -305,7 +309,7 @@ class TelegramFoundationAndWebhookTest extends TestCase
         ]);
 
         $joined = implode("\n", $capturedLogs);
-        $this->assertStringNotContainsString($secretToken, $joined);
+        $this->assertStringNotContainsString($botToken, $joined);
         $this->assertStringNotContainsString('rahasia_argumen', $joined);
         $this->assertStringContainsString('"update_id":777', $joined);
         $this->assertStringContainsString('"command":"\/start"', $joined);
@@ -314,9 +318,9 @@ class TelegramFoundationAndWebhookTest extends TestCase
 
     public function test_polling_reports_409_webhook_conflict_and_doctor_diagnoses_modes(): void
     {
-        $secretToken = '777888999:DOCTOR_SECRET_TOKEN_123';
+        $doctorToken = TestCredentials::botToken('777888999', 'doctor');
         config([
-            'telegram.bot_token' => $secretToken,
+            'telegram.bot_token' => $doctorToken,
             'telegram.mode' => 'polling',
             'app.url' => 'http://localhost',
             'queue.default' => 'database',
@@ -354,7 +358,7 @@ class TelegramFoundationAndWebhookTest extends TestCase
 
         $this->artisan('telegram:doctor', ['--fix-webhook' => true])
             ->expectsOutputToContain('TERISI')
-            ->doesntExpectOutputToContain($secretToken)
+            ->doesntExpectOutputToContain($doctorToken)
             ->expectsOutputToContain('@isp_billing_bot')
             ->expectsOutputToContain('pending_update_count : 3')
             ->expectsOutputToContain('Webhook berhasil dihapus')

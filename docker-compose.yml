@@ -1,26 +1,69 @@
 services:
+  # =========================================================================
+  # Core Laravel Services (selalu jalan dengan: docker compose up -d)
+  # Cocok untuk VPS yang sudah punya MySQL & Nginx sendiri.
+  # =========================================================================
   app:
     build:
       context: .
       dockerfile: Dockerfile
+    image: billing-isp-app:latest
     container_name: billing-isp-app
     restart: unless-stopped
     working_dir: /var/www/html
+    expose:
+      - "9000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./.env:/var/www/html/.env
+      - app_storage:/var/www/html/storage
+    networks:
+      - billing_net
+
+  worker:
+    image: billing-isp-app:latest
+    container_name: billing-isp-worker
+    restart: unless-stopped
+    working_dir: /var/www/html
+    command: php artisan queue:work --sleep=3 --tries=3 --max-time=3600
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - ./.env:/var/www/html/.env
       - app_storage:/var/www/html/storage
     depends_on:
-      mysql:
-        condition: service_healthy
+      - app
     networks:
       - billing_net
 
+  scheduler:
+    image: billing-isp-app:latest
+    container_name: billing-isp-scheduler
+    restart: unless-stopped
+    working_dir: /var/www/html
+    command: php artisan schedule:work
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./.env:/var/www/html/.env
+      - app_storage:/var/www/html/storage
+    depends_on:
+      - app
+    networks:
+      - billing_net
+
+  # =========================================================================
+  # Optional Web Upstream (~8 MB RAM, aktifkan jika Nginx VPS proxy via HTTP)
+  # Pakai: docker compose --profile web up -d
+  # =========================================================================
   nginx:
     image: nginx:1.27-alpine
     container_name: billing-isp-nginx
+    profiles: ["web", "full"]
     restart: unless-stopped
     ports:
-      - "${APP_PORT:-8080}:80"
+      - "${APP_BIND_IP:-127.0.0.1}:${APP_PORT:-8080}:80"
     volumes:
       - ./public:/var/www/html/public:ro
       - app_storage:/var/www/html/storage:ro
@@ -30,49 +73,20 @@ services:
     networks:
       - billing_net
 
-  worker:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: billing-isp-worker
-    restart: unless-stopped
-    working_dir: /var/www/html
-    command: php artisan queue:work --sleep=3 --tries=3 --max-time=3600
-    volumes:
-      - ./.env:/var/www/html/.env
-      - app_storage:/var/www/html/storage
-    depends_on:
-      mysql:
-        condition: service_healthy
-    networks:
-      - billing_net
-
-  scheduler:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: billing-isp-scheduler
-    restart: unless-stopped
-    working_dir: /var/www/html
-    command: php artisan schedule:work
-    volumes:
-      - ./.env:/var/www/html/.env
-      - app_storage:/var/www/html/storage
-    depends_on:
-      mysql:
-        condition: service_healthy
-    networks:
-      - billing_net
-
+  # =========================================================================
+  # Optional Local MySQL (TIDAK jalan di VPS yang sudah punya MySQL sendiri)
+  # Pakai di laptop baru / standalone: docker compose --profile full up -d
+  # =========================================================================
   mysql:
     image: mysql:8.0
     container_name: billing-isp-mysql
+    profiles: ["local-db", "full"]
     restart: unless-stopped
     environment:
       MYSQL_DATABASE: ${DB_DATABASE:-billing_isp}
       MYSQL_USER: ${DB_USERNAME:-billing_user}
-      MYSQL_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
-      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Set DB_ROOT_PASSWORD in .env}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-}
       TZ: Asia/Jakarta
     ports:
       - "127.0.0.1:${DB_EXTERNAL_PORT:-3307}:3306"
@@ -112,7 +126,7 @@ services:
       GENIEACS_NBI_ACCESS_LOG_FILE: /var/log/genieacs/nbi-access.log
       GENIEACS_FS_ACCESS_LOG_FILE: /var/log/genieacs/fs-access.log
       GENIEACS_UI_ACCESS_LOG_FILE: /var/log/genieacs/ui-access.log
-      GENIEACS_UI_JWT_SECRET: ${GENIEACS_UI_JWT_SECRET:?Set GENIEACS_UI_JWT_SECRET in .env}
+      GENIEACS_UI_JWT_SECRET: ${GENIEACS_UI_JWT_SECRET:-}
     ports:
       # Port TR-069 untuk modem/ONT pelanggan
       - "${GENIEACS_CWMP_PORT:-7547}:7547"
